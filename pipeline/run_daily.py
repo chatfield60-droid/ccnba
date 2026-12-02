@@ -14,7 +14,9 @@ try:
  from sklearn.exceptions import InconsistentVersionWarning
  with warnings.catch_warnings():
   warnings.simplefilter('error',InconsistentVersionWarning)
-  with open('minutes_model.pkl','rb') as f:pickle.load(f)
+  with open('minutes_model.pkl','rb') as f:minutes_model=pickle.load(f)
+  from bdlbox.minutes import MINUTES_MODEL_REVISION
+  if getattr(minutes_model,'training_revision',None)!=MINUTES_MODEL_REVISION:raise ValueError('Minutes model revision changed')
 except Exception:run(sys.executable,'-m','bdlbox','train-minutes')
 with open('lines.csv','w') as f:run(sys.executable,'pipeline/fetch_lines.py','--date',date,stdout=f)
 if sum(1 for _ in open('lines.csv'))<=1:

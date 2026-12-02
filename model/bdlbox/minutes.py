@@ -19,6 +19,8 @@ Features
 import numpy as np
 import pandas as pd
 
+MINUTES_MODEL_REVISION = "2026-12-02-lineup-aware-v1"
+
 FEATS = ["m_l1", "m_l3", "m_l5", "m_l10", "m_ewm3", "m_ewm10", "m_season", "n_season", "starter",
          "start_rate10", "start_change", "rest", "b2b", "missed_before", "games_back", "out_min",
          "out_min_pos", "exp_margin_abs", "pf36", "game_no"]
@@ -56,7 +58,7 @@ def build_frame(stats: pd.DataFrame, games: pd.DataFrame, starters: pd.DataFrame
     tg["b2b"] = (tg.rest == 1).astype(int)
     tg["game_no"] = tg.groupby(["team_id", "season"]).cumcount() + 1
     tg["rating"] = tg.groupby("team_id")["diff"].transform(
-        lambda x: x.shift().ewm(halflife=15, min_periods=1, ignore_na=True).mean()).ffill().fillna(0)
+        lambda x: x.shift().ewm(halflife=15, min_periods=1, ignore_na=True).mean()).fillna(0)
     opp = tg[["game_id", "team_id", "rating"]].rename(columns={"team_id": "opp_id", "rating": "opp_rating"})
     tg = tg.merge(opp, on=["game_id", "opp_id"], how="left")
     tg["exp_margin_abs"] = (tg.rating - tg.opp_rating + np.where(tg.home == 1, 2.0, -2.0)).abs()
@@ -149,7 +151,36 @@ class MinutesModel:
         self._fit_core(a)
         mu, sd = self._raw(b)
         self.sd_scale = float(np.clip(np.std((b["min"] - mu) / sd), 1.0, 2.0))
+        # Morning predictions lack tonight's starter flag. Fit and validate that
+        # exact feature mode, rather than treating a missing flag like a known role.
+        morning_a, morning_b = a.copy(), b.copy()
+        morning_a[["starter", "start_change"]] = np.nan
+        morning_b[["starter", "start_change"]] = np.nan
+        candidate = MinutesModel()
+        candidate._fit_core(morning_a)
+        baseline_mu, _ = self._raw(morning_b)
+        candidate_mu, candidate_sd = candidate._raw(morning_b)
+        y = morning_b["min"].to_numpy()
+        baseline_mae = float(np.abs(baseline_mu - y).mean())
+        candidate_mae = float(np.abs(candidate_mu - y).mean())
+        baseline_rmse = float(np.sqrt(np.mean((baseline_mu - y) ** 2)))
+        candidate_rmse = float(np.sqrt(np.mean((candidate_mu - y) ** 2)))
+        accepted = (len(a) >= 1000 and len(b) >= 500 and
+                    a.date.nunique() >= 7 and b.date.nunique() >= 3 and
+                    candidate_mae < baseline_mae - .03 and candidate_rmse < baseline_rmse)
+        self.morning_validation = dict(accepted=accepted, training_rows=len(a), validation_rows=len(b),
+            trained_through=str(a.date.max().date()), validated_from=str(b.date.min().date()),
+            validated_through=str(b.date.max().date()), baseline_mae=baseline_mae,
+            candidate_mae=candidate_mae, baseline_rmse=baseline_rmse, candidate_rmse=candidate_rmse)
+        self.morning = None
+        if accepted:
+            candidate.sd_scale = float(np.clip(np.std((y - candidate_mu) / candidate_sd), 1.0, 2.0))
+            morning_d = d.copy()
+            morning_d[["starter", "start_change"]] = np.nan
+            candidate._fit_core(morning_d)
+            self.morning = candidate
         self._fit_core(d)
+        self.training_revision = MINUTES_MODEL_REVISION
         return self
 
     def _fit_core(self, d):
@@ -163,7 +194,12 @@ class MinutesModel:
     def predict(self, F: pd.DataFrame):
         """mean minutes and sd (mean absolute miss -> normal sd, times the out-of-sample scale)"""
         mu, sd = self._raw(F)
-        return mu, sd * getattr(self, "sd_scale", 1.35)
+        sd = sd * getattr(self, "sd_scale", 1.35)
+        morning = getattr(self, "morning", None)
+        missing = F["starter"].isna().to_numpy()
+        if morning is not None and missing.any():
+            mu[missing], sd[missing] = morning.predict(F.loc[missing])
+        return mu, sd
 
 
 def live_rows(stats, games, rosters, starters_tonight):

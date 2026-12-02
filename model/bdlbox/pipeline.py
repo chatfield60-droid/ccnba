@@ -183,7 +183,7 @@ def train_minutes(store, cfg):
     m = MinutesModel().fit(F)
     pickle.dump(m, open(cfg.minutes_model_path, "wb"))
     d = F[(F.played == 1) & F.m_l1.notna()]
-    return f"minutes model: trained on {len(d)} player-games, spread scale {m.sd_scale:.2f} -> {cfg.minutes_model_path}"
+    return f"minutes model: trained on {len(d)} player-games, spread scale {m.sd_scale:.2f} -> {cfg.minutes_model_path}; morning validation: {m.morning_validation}"
 
 
 HIST_STATS = ["pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pr", "pa", "ra", "pra", "stocks", "dd", "td", "min"]
