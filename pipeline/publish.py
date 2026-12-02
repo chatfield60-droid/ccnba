@@ -32,8 +32,12 @@ def main():
         if ev is None or ev>=.15 or raw is not None and raw>=.15:raise ValueError('A 15% EV row reached predictions')
         chance=numeric(r.get('p_display'))
         if r.get('tier')=='suggested' and (not (ev>=.08 or ev>=.06 and chance is not None and chance>=.65) or r.get('stat') in ('game_total','team_total','spread','moneyline')):raise ValueError('Invalid suggested row')
-    ids=[r.get('player_id') or r.get('player') for r in pred if r.get('tier')=='suggested']
-    if len(ids)!=len(set(ids)):raise ValueError('Multiple suggestions for one player')
+    from collections import Counter
+    suggested=[r for r in pred if r.get('tier')=='suggested']
+    identities=[(r.get('game_id'),r.get('player_id') or r.get('player')) for r in suggested]
+    selections=[identity+(r.get('stat'),) for identity,r in zip(identities,suggested)]
+    if len(selections)!=len(set(selections)):raise ValueError('Multiple suggested lines for the same player/stat')
+    if any(n>2 for n in Counter(identities).values()):raise ValueError('More than two suggestions for one player/game')
     teams={}
     for r in box:
         if r.get('team_id'):teams[r['team_id']]=teams.get(r['team_id'],0)+(numeric(r.get('min')) or 0)*(numeric(r.get('p_active')) or 0)
@@ -44,6 +48,6 @@ def main():
     snapshot_id=hashlib.sha256(predictions_json.encode()).hexdigest()
     (dest/'players.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in box],allow_nan=False))
     (dest/'games.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in games],allow_nan=False))
-    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2','snapshot_id':snapshot_id,'counts':{t:sum(r.get('tier')==t for r in pred) for t in ('suggested','lean','pass')}}))
+    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-dec02-two-stat-selection-v1','snapshot_id':snapshot_id,'counts':{t:sum(r.get('tier')==t for r in pred) for t in ('suggested','lean','pass')}}))
     print(dest)
 if __name__=='__main__':main()

@@ -13,3 +13,5 @@ web/.next/
 web/.vercel/
 pipeline/node_modules/
 .vercel
+
+research/*.json

@@ -4,7 +4,7 @@ Every offered line gets a row (tier suggested | lean | pass, with the reason it 
   probability shown = market + w * (model - market) in log-odds, w measured on graded picks
   EV shown is always under 15%
   suggested = today's top N eligible leans by calibrated EV: single-stat market, unders only
-              (until refit), every backup check passed, one per player
+              (until refit), every backup check passed, at most two different stats per player
   team markets (spread, game total, team total) are priced but shown as pass while suspended
 Book prices are compared to model output; they never feed the projections (box_<date>.csv).
 """
@@ -244,6 +244,15 @@ def backup_for(pid, skey, pick, line, ctx, mkt_p=None):
 
 
 # ------------------------------------------------------------------ slate pricing
+def select_suggested(candidates, cfg):
+    """Rank before outcomes; keep one line per stat and at most two stats per player/game."""
+    ranked = candidates.sort_values("ev", ascending=False, kind="stable")
+    player = ["game_id", "player_id"]
+    ranked = ranked.drop_duplicates(player + ["stat"])
+    ranked = ranked[ranked.groupby(player, dropna=False).cumcount() < cfg.suggested_max_per_player]
+    return ranked.head(cfg.suggested_max_per_day)
+
+
 def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
     lines = lines.copy()
     lines["mkt"] = lines["stat"].map(lambda s: TEAM_MARKETS.get(str(s).lower(), MARKETS.get(str(s).lower())))
@@ -304,8 +313,7 @@ def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
     out = pd.DataFrame(rows)
     if len(out) and "suggest_ok" in out:
         cand = out[out.suggest_ok.fillna(False).astype(bool)].sort_values("ev", ascending=False)
-        cand = cand.drop_duplicates("player_id")          # one suggested play per player
-        top = cand.head(cfg.suggested_max_per_day).index
+        top = select_suggested(cand, cfg).index
         out.loc[top, "tier"] = "suggested"
         out.loc[top, "reason"] = ""
         out.loc[top, "backup"] = out.loc[top, "backup"] + (
@@ -314,7 +322,7 @@ def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
             "within tolerance of market. Calibrated EV clears the 8% value floor or the 6% floor "
             "with at least 65% calibrated hit probability.")
         rest = out.suggest_ok.fillna(False).astype(bool) & ~out.index.isin(top)
-        out.loc[rest, "reason"] = f"eligible, outside today's top {cfg.suggested_max_per_day}"
+        out.loc[rest, "reason"] = "eligible, outside per-player/stat selection limits"
     tier = out["tier"] if "tier" in out else pd.Series(None, index=out.index)
     has = tier.isin(["suggested", "lean", "pass"])
     order = {"suggested": 0, "lean": 1, "pass": 2}
