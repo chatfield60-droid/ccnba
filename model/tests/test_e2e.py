@@ -106,7 +106,7 @@ def main():
     assert (D.ev < 0.15).all(), "displayed EV reached 15%"
     assert D[D.tier != "pass"].directional.all()
     S = D[D.tier == "suggested"]
-    assert len(S) <= 30 and S.player_id.is_unique and (S.ev >= 0.02).all() and (S.ev < 0.15).all()
+    assert len(S) <= 30 and (S.groupby(["game_id", "player_id"]).size() <= cfg.suggested_max_per_player).all() and not S.duplicated(["game_id", "player_id", "stat"]).any() and (S.ev >= 0.02).all() and (S.ev < 0.15).all()
     assert (D[D.stat.isin(["game_total", "team_total", "spread", "moneyline"])].tier == "pass").all()
     assert D.reason.astype(str).str.contains("game check").any(), "game check never fired"
     # nothing dropped: every line is either predicted or listed with the reason it cannot be
