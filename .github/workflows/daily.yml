@@ -1,6 +1,12 @@
 name: Daily slate
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "model/bdlbox/**"
+      - "pipeline/**"
+      - ".github/workflows/daily.yml"
   schedule:
     # 00:17, 03:17, 06:17, 09:17, 12:17, and 15:17 Eastern.
     - cron: '17 4,7,10,13,16,19 * * *'
