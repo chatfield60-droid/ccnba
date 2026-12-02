@@ -28,3 +28,12 @@ cols=['game_id','player_id','exp_margin_abs']
 pd.testing.assert_frame_equal(a[a.date<=pd.Timestamp('2026-11-01')][cols].reset_index(drop=True),b[b.date<=pd.Timestamp('2026-11-01')][cols].reset_index(drop=True))
 assert np.isfinite(a.exp_margin_abs).all()
 print('Minutes missing-lineup routing, legacy fallback and cross-team leakage tests passed')
+
+from bdlbox.minutes import FEATS
+training=pd.DataFrame({name:np.full(300,np.nan) for name in FEATS})
+training['m_l1']=np.linspace(5,35,300);training['min']=training.m_l1+1
+training['starter']=0
+trained=MinutesModel();trained._fit_core(training)
+assert trained.feature_names==['m_l1']
+assert np.isfinite(trained._raw(training)[0]).all()
+print('All-missing and constant training columns are excluded consistently')

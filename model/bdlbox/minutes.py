@@ -184,12 +184,19 @@ class MinutesModel:
         return self
 
     def _fit_core(self, d):
-        self.mean.fit(d[FEATS], d["min"])
-        self.spread.fit(d[FEATS], (d["min"] - self.mean.predict(d[FEATS])).abs())
+        # Constant/all-missing columns carry no split information. Persist the
+        # selected inputs so newer sklearn binning and live prediction agree.
+        self.feature_names = [name for name in FEATS if d[name].nunique(dropna=True) > 1]
+        if not self.feature_names:
+            raise ValueError("Minutes training needs varying historical features")
+        X = d[self.feature_names]
+        self.mean.fit(X, d["min"])
+        self.spread.fit(X, (d["min"] - self.mean.predict(X)).abs())
 
     def _raw(self, F):
-        mu = np.clip(self.mean.predict(F[FEATS]), 0, 46)
-        return mu, np.clip(self.spread.predict(F[FEATS]) * 1.2533, 2.0, 14.0)
+        X = F[getattr(self, "feature_names", FEATS)]
+        mu = np.clip(self.mean.predict(X), 0, 46)
+        return mu, np.clip(self.spread.predict(X) * 1.2533, 2.0, 14.0)
 
     def predict(self, F: pd.DataFrame):
         """mean minutes and sd (mean absolute miss -> normal sd, times the out-of-sample scale)"""
