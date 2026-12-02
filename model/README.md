@@ -1,3 +1,7 @@
+## Current Suggested selection, December 2, 2026
+
+Suggested keeps the 8% EV floor, or 6% with at least 65% hit probability, and excludes EV at or above 15%. Every existing eligibility and backup check still applies. At most two different stats per player/game may qualify; only the highest-EV eligible line for each stat is selected. No odds cap is imposed. The historical examples below describe earlier releases and do not override this policy. See `../research/dec02_nba_review.md` for the chronological audit and its limitations.
+
 # bdlbox: NBA box score model on BALLDONTLIE only
 
 Projects a full box score (every player, every stat, plus team score, total, margin and win
