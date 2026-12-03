@@ -15,6 +15,11 @@ def archive(date,out='out',lines='lines.csv'):
              'lines_sha256':hashlib.sha256(prices.encode()).hexdigest(),
              'calibration_weights':cfg.calib_w,'market_calibration_weights':cfg.calib_w_market,
              'predictions_csv':forecasts,'lines_csv':prices}
+    payload['calibration_trials'] = {
+        name: Path(out, f'trial_{name}_{date}.csv').read_text()
+        for name in ('remove_uplift', 'rebounds_only')
+        if Path(out, f'trial_{name}_{date}.csv').exists()
+    }
     # Content-addressed forecasts/prices preserve every distinct refresh, without overwriting old picks.
     identity=hashlib.sha256(json.dumps({k:v for k,v in payload.items() if k!='created_at_utc'},sort_keys=True).encode()).hexdigest()
     dest=Path(out,'calibration',f'{date}_{identity}.json');dest.parent.mkdir(parents=True,exist_ok=True)

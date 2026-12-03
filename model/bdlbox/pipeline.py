@@ -51,7 +51,7 @@ def _games_on(store, d):
         WHERE g.date=? AND g.postponed=0 AND g.postseason=0""", (d,))
 
 
-def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_path=None, n_sims=None, seed=7):
+def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_path=None, n_sims=None, seed=7, calibration_trial=False):
     games = _games_on(store, d)
     if games.empty:
         raise SystemExit(f"No games on {d} in the local DB. Run sync for that season first.")
@@ -123,7 +123,28 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
             for a_, h_ in ((ts["away_name"], ts["home_name"]), (ts["away_abbr"], ts["home_abbr"])):
                 lookup[f"{a_} @ {h_}".lower()] = gid
         ctx = dict(players=ctx_players, teams=tdf, team_l10=hist["team_l10"], game_lookup=lookup, cfg=cfg)
-        shown, missing = price_slate(sims, team_sims, ctx, pd.read_csv(lines_path), cfg)
+        lines = pd.read_csv(lines_path)
+        shown, missing = price_slate(sims, team_sims, ctx, lines, cfg)
+        if calibration_trial:
+            from dataclasses import replace
+
+            measured = {stat: weight / 1.22 for stat, weight in cfg.calib_w_market.items()}
+            candidates = {
+                "remove_uplift": replace(
+                    cfg, calib_w_market=measured,
+                    calib_w={side: weight / 1.22 for side, weight in cfg.calib_w.items()},
+                ),
+                "rebounds_only": replace(cfg, calib_w_market={
+                    **cfg.calib_w_market, "reb": measured["reb"],
+                }),
+            }
+            fields = ["game_id", "player_id", "stat", "line", "pick", "book",
+                      "odds", "p_display", "ev", "tier"]
+            for name, candidate in candidates.items():
+                priced, _ = price_slate(sims, team_sims, ctx, lines, candidate)
+                priced.reindex(columns=fields).to_csv(
+                    f"{out_dir}/trial_{name}_{d}.csv", index=False
+                )
         result["health"] = slate_health(shown, missing, cfg)
         # every offered line, every player: tier suggested | lean | pass; displayed EV always < 15%
         shown.to_csv(f"{out_dir}/predictions_{d}.csv", index=False)

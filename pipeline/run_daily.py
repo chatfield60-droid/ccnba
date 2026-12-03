@@ -26,7 +26,7 @@ if sum(1 for _ in open('lines.csv'))<=1:
  run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl')
  if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs','push-public','publish/results/history.json')
  raise SystemExit(0)
-run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out')
+run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--calibration-trial')
 run(sys.executable,'pipeline/publish.py','--date',date)
 from archive_calibration import archive
 calibration_archive=archive(date)

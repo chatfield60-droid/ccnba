@@ -53,6 +53,7 @@ def main(argv=None):
     p.add_argument("--sims", type=int, default=None)
     p.add_argument("--lines", help="optional CSV: player,stat,line[,over_odds,under_odds]")
     p.add_argument("--out", default="out")
+    p.add_argument("--calibration-trial", action="store_true", help="price private calibration candidates on the same simulations")
     b = sub.add_parser("backtest", help="walk-forward backtest over a completed season")
     b.add_argument("--season", type=int, required=True)
     b.add_argument("--start"); b.add_argument("--end")
@@ -89,7 +90,7 @@ def main(argv=None):
             if a.date:
                 print("projected lineups", extra.sync_projected(client, store, list(g[g.date == a.date].game_id)))
     elif a.cmd == "project":
-        r = project_date(store, a.date, cfg, a.out, a.lines, a.sims)
+        r = project_date(store, a.date, cfg, a.out, a.lines, a.sims, calibration_trial=a.calibration_trial)
         with pd.option_context("display.width", 200, "display.max_columns", 20):
             print(r["teams"].to_string(index=False))
         if "health" in r:
