@@ -25,7 +25,9 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  }
  const running:{date:string;units:number}[]=[];let total=0;
  for(const r of [...suggested].sort((x,y)=>x.date.localeCompare(y.date))){total+=Number(r.units);running.push({date:r.date,units:total});}
- const extent=Math.max(1,...running.map(x=>Math.abs(x.units)));
+ const low=Math.min(0,...running.map(x=>x.units)),high=Math.max(1,...running.map(x=>x.units));
+ const chartY=(units:number)=>160-(units-low)/(high-low)*140;
+ const chartPoints=running.map((x,i)=>`${10+i/Math.max(1,running.length-1)*980},${chartY(x.units)}`).join(' ');
  const tier=['suggested','lean','pass'].includes(param(params.tier))?param(params.tier):'';
  const q=param(params.q).trim().slice(0,100),needle=q.toLowerCase();
  const filtered=rows.filter(r=>(!tier||r.tier===tier)&&(!needle||(String(r.player||'')+' '+String(r.game||'')+' '+r.stat+' '+statLabel(r.stat)).toLowerCase().includes(needle)));
@@ -35,7 +37,7 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  return <>
   <section className="hero"><div className="eyebrow">Full history</div><h1>Results</h1><div className="summary"><span>Suggested: {a.record} · {a.units.toFixed(2)}u · {a.roi.toFixed(1)}% ROI</span><span>Leans: {b.record} · {b.units.toFixed(2)}u · {b.roi.toFixed(1)}% ROI</span><a href="/results.csv">Download CSV</a></div></section>
   <section className="section"><h2>Suggested breakdown</h2>{groups.size?<div className="statgrid">{[...groups].map(([name,g])=>{const m=metrics(g);return <div className="statbox" key={name}><span className="eyebrow">{name}</span><b>{m.record}</b><small>{m.units.toFixed(2)}u · {m.roi.toFixed(1)}% ROI</small></div>;})}</div>:<div className="empty">No settled suggested plays.</div>}</section>
-  <section className="section"><h2>Cumulative units</h2>{running.length?<div role="img" aria-label="Cumulative units by graded pick" style={{display:'flex',alignItems:'end',height:180,gap:2,borderBottom:'2px solid #151515',background:'#fff',padding:'12px 10px 0'}}>{running.map((x,i)=><div key={i} title={x.date+': '+x.units.toFixed(2)+'u'} style={{flex:1,minWidth:2,height:String(Math.max(2,Math.abs(x.units)/extent*100))+'%',background:x.units>=0?'#c82127':'#151515'}}/>)}</div>:<div className="empty">No settled picks yet.</div>}</section>
+  <section className="section"><h2>Cumulative units</h2>{running.length?<div className="results-chart"><div className="chart-caption"><span>Suggested picks</span><strong className={total>=0?'positive':'negative'}>{total>=0?'+':''}{total.toFixed(2)}u</strong></div><svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label={`Cumulative Suggested returns: ${total.toFixed(2)} units`}><line x1="10" x2="990" y1={chartY(0)} y2={chartY(0)} stroke="#cbd6e4" strokeDasharray="5 5"/><polyline points={chartPoints} fill="none" stroke={total>=0?'#197259':'#bd3838'} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/></svg><div className="chart-dates"><span>{running[0].date}</span><span>{running.at(-1)?.date}</span></div></div>:<div className="empty">No settled picks yet.</div>}</section>
   <section className="section"><h2>Every graded pick</h2>{rows.length?<ResultsTable rows={filtered.slice((page-1)*100,page*100)} total={filtered.length} page={page} pages={pages} tier={tier} q={q}/>:<div className="empty">No graded picks yet.</div>}</section>
  </>;
 }

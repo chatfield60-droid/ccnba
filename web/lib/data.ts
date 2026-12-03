@@ -5,7 +5,11 @@ export type Game=Record<string,unknown>&{game_id?:number;game?:string;home_team?
 export type ScoreGame={game_id:number;date:string;starts_at?:string;status:'scheduled'|'live'|'final'|'postponed';status_text?:string;home:string;away:string;home_score:number|null;away_score:number|null};
 export type ScoreFeed={updated_at:string;games:ScoreGame[]};
 export type Graded={date:string;snapshot_id?:string;player?:string;game?:string;game_id?:number;stat:string;line:number;pick:string;odds:number;book?:string;ev:number;tier:string;actual:number|null;result:string;units:number};
-async function read<T>(path:string,fallback:T):Promise<T>{try{const token=process.env.BLOB_READ_WRITE_TOKEN;if(!token)return fallback;const blob=await get(path,{access:'public',token,useCache:false});if(!blob)return fallback;return await new Response(blob.stream).json() as T}catch{return fallback}}
+async function read<T>(path:string,fallback:T):Promise<T>{
+ if(process.env.NODE_ENV==='development'&&process.env.NBA_UI_FIXTURES_DIR){
+  try{const {readFile}=await import('node:fs/promises');const {join}=await import('node:path');return JSON.parse(await readFile(join(process.env.NBA_UI_FIXTURES_DIR,path),'utf8')) as T}catch{return fallback}
+ }
+ try{const token=process.env.BLOB_READ_WRITE_TOKEN;if(!token)return fallback;const blob=await get(path,{access:'public',token,useCache:false});if(!blob)return fallback;return await new Response(blob.stream).json() as T}catch{return fallback}}
 export async function slateByDate(requestedDate?:string){
  const latest=requestedDate?null:await read<{date:string}>('slates/latest.json',{date:''});
  const d=requestedDate??latest?.date??'';
