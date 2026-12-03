@@ -10,7 +10,8 @@ function metrics(a:Graded[]){
  const settled=a.filter(r=>r.result==='win'||r.result==='loss');
  const units=settled.reduce((n,r)=>n+Number(r.units),0);
  const risk=settled.reduce((n,r)=>n+(r.odds<0?Math.abs(r.odds)/100:1),0);
- return{record:settled.filter(r=>r.result==='win').length+'-'+settled.filter(r=>r.result==='loss').length,units,roi:risk?units/risk*100:0};
+ const wins=settled.filter(r=>r.result==='win').length,losses=settled.length-wins;
+ return{record:`${wins}W · ${losses}L`,count:settled.length,units,risk,roi:risk?units/risk*100:0};
 }
 
 export default async function Results({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
@@ -18,13 +19,16 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  const suggested=rows.filter(r=>r.tier==='suggested'&&r.result!=='void');
  const leans=rows.filter(r=>r.tier==='lean'&&r.result!=='void');
  const a=metrics(suggested),b=metrics(leans);
- const groups=new Map<string,Graded[]>();
- for(const r of suggested){
-  const band=r.ev<.08?'6 to 8%':r.ev<.10?'8 to 10%':r.ev<.12?'10 to 12%':r.ev<.14?'12 to 14%':'14 to 15%';
-  for(const key of ['Stat: '+statLabel(r.stat),'Side: '+r.pick,'EV: '+band])groups.set(key,[...(groups.get(key)||[]),r]);
- }
+ const settled=suggested.filter(r=>r.result==='win'||r.result==='loss');
+ const bands=[{label:'Below 6%',low:-Infinity,high:.06},{label:'6% to <8%',low:.06,high:.08},{label:'8% to <10%',low:.08,high:.10},{label:'10% to <12%',low:.10,high:.12},{label:'12% to <14%',low:.12,high:.14},{label:'14% to <15%',low:.14,high:.15},{label:'15% or higher',low:.15,high:Infinity}];
+ const categories=[
+  {title:'By EV at posting',description:'The model’s expected return when each pick was posted. Range endpoints do not overlap.',groups:bands.map(b=>({label:b.label,rows:settled.filter(r=>r.ev>=b.low&&r.ev<b.high)})).filter(g=>g.rows.length)},
+  {title:'By stat type',description:'How Suggested plays performed in each player stat market.',groups:[...new Set(settled.map(r=>r.stat))].sort().map(stat=>({label:statLabel(stat),rows:settled.filter(r=>r.stat===stat)}))},
+  {title:'By bet side',description:'Over and under results, with other selection types listed separately.',groups:[...new Set(settled.map(r=>r.pick))].sort().map(pick=>({label:pick==='OVER'?'Over':pick==='UNDER'?'Under':pick,rows:settled.filter(r=>r.pick===pick)}))}
+ ];
+ const dates=settled.map(r=>r.date).sort();
  const running:{date:string;units:number}[]=[];let total=0;
- for(const r of [...suggested].sort((x,y)=>x.date.localeCompare(y.date))){total+=Number(r.units);running.push({date:r.date,units:total});}
+ for(const r of [...settled].sort((x,y)=>x.date.localeCompare(y.date))){total+=Number(r.units);running.push({date:r.date,units:total});}
  const low=Math.min(0,...running.map(x=>x.units)),high=Math.max(1,...running.map(x=>x.units));
  const chartY=(units:number)=>160-(units-low)/(high-low)*140;
  const chartPoints=running.map((x,i)=>`${10+i/Math.max(1,running.length-1)*980},${chartY(x.units)}`).join(' ');
@@ -36,7 +40,8 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  const requested=Number(param(params.page)),page=Number.isInteger(requested)?Math.min(Math.max(requested,1),pages):1;
  return <>
   <section className="hero"><div className="eyebrow">Full history</div><h1>Results</h1><div className="summary"><span>Suggested: {a.record} · {a.units.toFixed(2)}u · {a.roi.toFixed(1)}% ROI</span><span>Leans: {b.record} · {b.units.toFixed(2)}u · {b.roi.toFixed(1)}% ROI</span><a href="/results.csv">Download CSV</a></div></section>
-  <section className="section"><h2>Suggested breakdown</h2>{groups.size?<div className="statgrid">{[...groups].map(([name,g])=>{const m=metrics(g);return <div className="statbox" key={name}><span className="eyebrow">{name}</span><b>{m.record}</b><small>{m.units.toFixed(2)}u · {m.roi.toFixed(1)}% ROI</small></div>;})}</div>:<div className="empty">No settled suggested plays.</div>}</section>
+  <section className="section results-breakdown"><h2>Suggested performance</h2><p className="breakdown-intro">{settled.length} settled picks{dates.length?` · ${dates[0]} to ${dates.at(-1)}`:''}. Wins and losses only; pushes, voids, and pending picks are excluded.</p><p className="breakdown-help">Profit is net units won or lost. ROI is profit divided by units risked. EV is the model estimate at posting, not the realized ROI.</p><p className="breakdown-help">Each pick appears once in each breakdown below. Do not add the three sections together.</p>
+  {settled.length?categories.map(category=><section className="breakdown-category" key={category.title}><h3>{category.title}</h3><p>{category.description}</p><div className="performance-grid">{category.groups.map(group=>{const m=metrics(group.rows);return <article className="performance-card" key={group.label}><h4>{group.label}</h4><div className="performance-record"><strong>{m.record}</strong><span>{m.count} settled picks</span></div><dl><div><dt>Net profit</dt><dd className={m.units>=0?'positive':'negative'}>{m.units>0?'+':''}{m.units.toFixed(2)}u</dd></div><div><dt>ROI</dt><dd className={m.roi>=0?'positive':'negative'}>{m.roi>0?'+':''}{m.roi.toFixed(1)}%</dd></div></dl><small>{m.risk.toFixed(2)}u risked</small></article>})}</div></section>):<div className="empty">No settled Suggested plays.</div>}</section>
   <section className="section"><h2>Cumulative units</h2>{running.length?<div className="results-chart"><div className="chart-caption"><span>Suggested picks</span><strong className={total>=0?'positive':'negative'}>{total>=0?'+':''}{total.toFixed(2)}u</strong></div><svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label={`Cumulative Suggested returns: ${total.toFixed(2)} units`}><line x1="10" x2="990" y1={chartY(0)} y2={chartY(0)} stroke="#cbd6e4" strokeDasharray="5 5"/><polyline points={chartPoints} fill="none" stroke={total>=0?'#197259':'#bd3838'} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/></svg><div className="chart-dates"><span>{running[0].date}</span><span>{running.at(-1)?.date}</span></div></div>:<div className="empty">No settled picks yet.</div>}</section>
   <section className="section"><h2>Every graded pick</h2>{rows.length?<ResultsTable rows={filtered.slice((page-1)*100,page*100)} total={filtered.length} page={page} pages={pages} tier={tier} q={q}/>:<div className="empty">No graded picks yet.</div>}</section>
  </>;
