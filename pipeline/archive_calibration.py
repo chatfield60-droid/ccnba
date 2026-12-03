@@ -10,6 +10,7 @@ def archive(date,out='out',lines='lines.csv'):
     meta=Path('publish','slates',date,'meta.json')
     public_snapshot_id=json.loads(meta.read_text()).get('snapshot_id') if meta.exists() else None
     payload={'public_snapshot_id':public_snapshot_id,'date':date,'created_at_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),
              'source_commit':os.environ.get('GITHUB_SHA','local'),
              'forecast_sha256':hashlib.sha256(forecasts.encode()).hexdigest(),
              'lines_sha256':hashlib.sha256(prices.encode()).hexdigest(),

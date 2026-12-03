@@ -18,7 +18,11 @@ try:
   from bdlbox.minutes import MINUTES_MODEL_REVISION
   if getattr(minutes_model,'training_revision',None)!=MINUTES_MODEL_REVISION:raise ValueError('Minutes model revision changed')
 except Exception:run(sys.executable,'-m','bdlbox','train-minutes')
-with open('lines.csv','w') as f:run(sys.executable,'pipeline/fetch_lines.py','--date',date,stdout=f)
+odds_source=os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE').upper()
+odds_scripts={'BALLDONTLIE':'pipeline/fetch_lines.py','BETSTAMP':'pipeline/fetch_betstamp_lines.py'}
+if odds_source not in odds_scripts:raise ValueError(f'Unsupported NBA odds source: {odds_source}')
+os.environ['NBA_ODDS_SOURCE']=odds_source
+with open('lines.csv','w') as f:run(sys.executable,odds_scripts[odds_source],'--date',date,stdout=f)
 if sum(1 for _ in open('lines.csv'))<=1:
  print('No priced lines returned; keeping the last published slate')
  run('node','pipeline/blob.mjs','pull-history',yesterday)

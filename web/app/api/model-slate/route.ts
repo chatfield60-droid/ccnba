@@ -34,7 +34,7 @@ export async function GET(request:Request){
   snapshot_id:snapshotId,
   run_time_et:board.meta.run_time_et??null,
   model_version:board.meta.model_version??null,
-  odds_source:'BALLDONTLIE',
+  odds_source:board.meta.odds_source??'BALLDONTLIE',
   games:board.games.map(g=>({
    game_id:g.game_id,date:g.date,home_team_id:g.home_team_id,
    away_team_id:g.away_team_id,home:g.home,away:g.away,
