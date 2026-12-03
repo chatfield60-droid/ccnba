@@ -13,3 +13,11 @@ A separate feature correction removes cross-team forward filling of historical r
 The feature modes still share limits of the source data: availability is not a fitted injury-history model, and training covers played appearances. Better minutes accuracy is not proof of better betting ROI. This change does not alter EV floors, inflate probabilities, or introduce an odds cap. Rebound and combination projections consume the revised minutes through the existing simulation; their rates are not arbitrarily shifted.
 
 Model training revision: `2026-12-02-lineup-aware-v1`. Publication version: `v2.2-dec02-lineup-aware-minutes-v2`. Daily execution checks the training revision so a compatible but obsolete pickle cannot bypass retraining. Training logs include the acceptance decision and numerical validation metrics without exporting the database or pickle publicly.
+
+## Production validation and publication
+
+The corrected production run trained on 85,174 player-games. Morning-mode validation used 68,091 training appearances through February 3 and 17,083 later appearances February 4–December 1. MAE improved 4.67984 to 4.65930 minutes and RMSE improved 6.05522 to 6.03749, but the MAE change did not clear the preset 0.03-minute gate. The morning candidate was therefore rejected. The fresh full-feature retrain and cross-team rating-fill correction were published successfully; do not describe the new morning branch as active.
+
+Production library compatibility required excluding all-missing and constant training columns and persisting the retained feature list. Tests cover this, mixed-mode row ordering, legacy pickle fallback, future-score invariance, and the full simulation pipeline.
+
+Published December 2 at 18:36 ET: nine Suggested plays across eight players. More Suggested plays cannot be attributed solely to the feature fix: prices, availability, training data and time of day also changed. The usual eligibility checks and two-stat selection rule remained active.
