@@ -122,7 +122,7 @@ def _two_sided(p_over_raw, p_under_raw, over_odds, under_odds, cfg, kind="player
     side_over = ev_o >= ev_u
     likely_over = pm >= 0.5
     raw_cal = (p_over * do - 1) if side_over else (p_under * du - 1)
-    return dict(ev_calibrated_raw=round(float(raw_cal), 4),
+    result = dict(ev_calibrated_raw=round(float(raw_cal), 4),
                 direction="OVER" if likely_over else "UNDER", p_hit=round(pm if likely_over else 1 - pm, 4),
                 pick="OVER" if side_over else "UNDER", directional=side_over == likely_over,
                 p_model_nv=round(pm, 4), mkt_nv=round(mo, 4), p_display=round(p_o if side_over else p_u, 4),
@@ -130,6 +130,18 @@ def _two_sided(p_over_raw, p_under_raw, over_odds, under_odds, cfg, kind="player
                 internal_ev_model_only=round(ev_o_raw if side_over else ev_u_raw, 4),
                 odds=over_odds if side_over else under_odds,
                 fair=american(p_o if side_over else p_u))
+    if kind == "team":
+        # Keep the existing primary row for grading. The matchup board also needs the other quote.
+        result["market_sides"] = {
+            side: {"odds": float(odds), "p_display": round(float(probability), 4),
+                   "fair": float(american(probability)), "ev": round(float(ev), 4)}
+            for side, odds, probability, ev, uncapped_ev in (
+                ("OVER", over_odds, p_o, ev_o, p_over * do - 1),
+                ("UNDER", under_odds, p_u, ev_u, p_under * du - 1),
+            )
+            if uncapped_ev < cfg.max_ev and round(float(ev), 4) < cfg.max_ev
+        }
+    return result
 
 
 def side_over_cal(p, mo, do, du):
@@ -417,7 +429,14 @@ def _price_team(L, base, team_sims, ctx, cfg, game_bad):
             if mkt == "total" else np.nan
         if l10 == l10 and not ((l10 > float(L.line)) == (r["pick"] == "OVER")):
             fails.append("teams' last-10 scoring disagrees with the side")
-    r.update(game_id=gid)
+    quotes = r.pop("market_sides")
+    for side, quote in quotes.items():
+        book_field = "over_book" if side == "OVER" else "under_book"
+        quote["book"] = str(L.get(book_field)) if pd.notna(L.get(book_field)) else ""
+    if mkt in ("spread", "moneyline"):
+        quotes = {("HOME" if side == "OVER" else "AWAY"): quote for side, quote in quotes.items()}
+    import json
+    r.update(game_id=gid, market_sides=json.dumps(quotes, allow_nan=False))
     return _classify(dict(base, **r), text, fails, game_bad.get(gid, []), cfg)
 
 

@@ -1,4 +1,5 @@
 """Validate model outputs and produce only public JSON files."""
+import math
 import argparse,csv,json,os,sys,datetime,hashlib
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -16,6 +17,24 @@ def clean(row,fields):
     for k in fields:
         if k in row and row[k] not in ('',None):out[k]=numeric(row[k]) if k in ('player_id','game_id','line','odds','model_mean','fair','p_display','ev','p_hit') else row[k]
     return out
+def public_prediction(row):
+    result = clean(row, PUBLIC)
+    if row.get('stat') not in ('moneyline', 'spread', 'game_total', 'team_total') or not row.get('market_sides'):
+        return result
+    sides = {}
+    allowed = ('HOME', 'AWAY') if row['stat'] in ('moneyline', 'spread') else ('OVER', 'UNDER')
+    for side, quote in json.loads(row['market_sides']).items():
+        if side not in allowed:
+            continue
+        values = {key: numeric(quote.get(key)) for key in ('odds', 'fair', 'p_display', 'ev')}
+        if any(value is None or not math.isfinite(value) for value in values.values()):
+            continue
+        if values['ev'] < .15 and 0 < values['p_display'] < 1 and abs(values['odds']) >= 100:
+            sides[side] = {**values, 'book': str(quote.get('book') or '')}
+    if sides:
+        result['market_sides'] = sides
+    return result
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--date',required=True);ap.add_argument('--out',default='out');ap.add_argument('--publish',default='publish');a=ap.parse_args()
     src=Path(a.out);pred=rows(src/f'predictions_{a.date}.csv');box=rows(src/f'box_{a.date}.csv');games=rows(src/f'games_{a.date}.csv')
@@ -43,7 +62,7 @@ def main():
         if r.get('team_id'):teams[r['team_id']]=teams.get(r['team_id'],0)+(numeric(r.get('min')) or 0)*(numeric(r.get('p_active')) or 0)
     if any(not 236<=v<=246 for v in teams.values()):raise ValueError(f'Expected minutes outside range: {teams}')
     dest=Path(a.publish)/'slates'/a.date;dest.mkdir(parents=True,exist_ok=True)
-    predictions_json=json.dumps([clean(r,PUBLIC) for r in pred],allow_nan=False)
+    predictions_json=json.dumps([public_prediction(r) for r in pred],allow_nan=False)
     (dest/'predictions.json').write_text(predictions_json)
     snapshot_id=hashlib.sha256(predictions_json.encode()).hexdigest()
     (dest/'players.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in box],allow_nan=False))

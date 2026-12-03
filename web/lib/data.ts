@@ -1,5 +1,6 @@
 import {get} from '@vercel/blob';
-export type Prediction={player?:string;player_id?:number;team?:string;opponent?:string;game?:string;stat:string;line?:number;pick:string;odds:number;book?:string;model_mean?:number;fair?:number;p_display?:number;ev:number;tier:string;reason?:string;backup?:string;direction?:string;p_hit?:number;game_id?:number;line_type?:string};
+type MarketQuote={odds:number;fair:number;p_display:number;ev:number;book?:string};
+export type Prediction={player?:string;player_id?:number;team?:string;opponent?:string;game?:string;stat:string;line?:number;pick:string;odds:number;book?:string;model_mean?:number;fair?:number;p_display?:number;ev:number;tier:string;reason?:string;backup?:string;direction?:string;p_hit?:number;game_id?:number;line_type?:string;market_sides?:Partial<Record<string,MarketQuote>>};
 export type Player=Record<string,unknown>&{player_id:number;player?:string;team?:string;min?:number;p_active?:number};
 export type Game=Record<string,unknown>&{game_id?:number;game?:string;home_team?:string;away_team?:string;home?:string;away?:string;home_pts?:number;away_pts?:number;total?:number;home_margin?:number;home_win_prob?:number};
 export type ScoreGame={game_id:number;date:string;starts_at?:string;status:'scheduled'|'live'|'final'|'postponed';status_text?:string;home:string;away:string;home_score:number|null;away_score:number|null};
