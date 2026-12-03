@@ -28,9 +28,11 @@ if sum(1 for _ in open('lines.csv'))<=1:
  raise SystemExit(0)
 run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out')
 run(sys.executable,'pipeline/publish.py','--date',date)
+from archive_calibration import archive
+calibration_archive=archive(date)
 run('node','pipeline/blob.mjs','pull-history',yesterday)
 run(sys.executable,'pipeline/grade.py','--date',yesterday)
-run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl')
+run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl',calibration_archive)
 run('node','pipeline/blob.mjs','push-public',*[str(x) for x in (Path('publish/slates')/date).glob('*.json')])
 if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs','push-public','publish/results/history.json')
 
