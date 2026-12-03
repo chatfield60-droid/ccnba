@@ -23,3 +23,5 @@ export function selectionLabel(pick:string,line:number|undefined,stat:string){
  if(pick==='NO')return `No ${line}+ ${market}`;
  return `${pick} ${line} ${market}`;
 }
+
+export function resultSide(pick:string){return pick==='YES'||pick==='OVER'?'Over':pick==='NO'||pick==='UNDER'?'Under':pick;}
