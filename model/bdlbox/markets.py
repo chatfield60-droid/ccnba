@@ -396,7 +396,9 @@ def _price_team(L, base, team_sims, ctx, cfg, game_bad):
     mkt = L.mkt
     if mkt in ("total", "team_total"):
         if mkt == "total":
-            x = h + a
+            x = ts.get("total")
+            if x is None:
+                x = h + a
         else:
             tm = str(L.get("team", "")).strip().lower()
             x = h if tm in ("home", ts["home_abbr"].lower(), ts["home_name"].lower()) else (

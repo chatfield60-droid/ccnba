@@ -210,7 +210,7 @@ STATS_OUT = ["min", "pts", "reb", "ast", "fg3m", "fg3a", "fgm", "fga", "ftm", "f
              "pts_1q", "reb_1q", "ast_1q", "pts_f3", "reb_f3", "ast_f3"]
 
 
-def summarize(sim, game_meta):
+def summarize(sim, game_meta, game_total_sd_scale=1.0):
     """Player rows (stats conditional on playing, as props settle) + team row."""
     rows = []
     team_pts = {}
@@ -236,15 +236,19 @@ def summarize(sim, game_meta):
             rows.append(r)
     h, a = team_pts["home"], team_pts["away"]
     margin = h - a
+    raw_total = h + a
+    total_mean = raw_total.mean()
+    # Keep integer scores so game-total markets still assign pushes at whole numbers.
+    total_draws = np.rint(total_mean + game_total_sd_scale * (raw_total - total_mean))
     team = dict(game_id=game_meta["game_id"], date=game_meta["date"],
                 home_team_id=game_meta["home_team_id"], away_team_id=game_meta["away_team_id"],
                 home=game_meta.get("home_abbr"), away=game_meta.get("away_abbr"),
                 proj_pace=round(float(sim["mu_pace"]), 1),
                 home_pts=round(float(h.mean()), 1), away_pts=round(float(a.mean()), 1),
-                total=round(float((h + a).mean()), 1), total_sd=round(float((h + a).std()), 1),
+                total=round(float(total_mean), 1), total_sd=round(float(total_draws.std()), 1),
                 home_margin=round(float(margin.mean()), 1), margin_sd=round(float(margin.std()), 1),
                 home_win_prob=round(float((margin > 0).mean() + 0.5 * (margin == 0).mean()), 3))
-    return rows, team, {"home": h, "away": a}
+    return rows, team, {"home": h, "away": a, "total": total_draws}
 
 
 def american(p):

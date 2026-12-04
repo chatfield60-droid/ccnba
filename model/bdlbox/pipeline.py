@@ -88,11 +88,11 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
         if mm is not None:
             gaps += _apply_minutes_model(mm, store, state, meta, hr, ar, d, season)
         sim = simulate_game(state, meta["home_team_id"], meta["away_team_id"], hr, ar, cfg, n_sims, seed)
-        rows, team, tpts = summarize(sim, meta)
+        rows, team, tpts = summarize(sim, meta, cfg.game_total_sd_scale)
         players += rows
         teams.append(team)
         gid = meta["game_id"]
-        team_sims[gid] = dict(home=tpts["home"], away=tpts["away"], home_abbr=str(g.home_abbr),
+        team_sims[gid] = dict(home=tpts["home"], away=tpts["away"], total=tpts["total"], home_abbr=str(g.home_abbr),
                               away_abbr=str(g.away_abbr),
                               home_name=str(tnames.full_name.get(meta["home_team_id"], "")),
                               away_name=str(tnames.full_name.get(meta["away_team_id"], "")))
@@ -302,7 +302,7 @@ def backtest(store: Store, season: int, cfg: ModelConfig, start=None, end=None, 
                                 rosters[g.visitor_team_id], cfg, n_sims, seed=int(gid) % 2**31)
             meta = dict(game_id=int(gid), date=d, home_team_id=int(g.home_team_id),
                         away_team_id=int(g.visitor_team_id))
-            rows, team, _ = summarize(sim, meta)
+            rows, team, _ = summarize(sim, meta, cfg.game_total_sd_scale)
             act = gp.set_index("player_id")
             draws = {}
             for side in ("home", "away"):

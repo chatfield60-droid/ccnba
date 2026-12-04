@@ -56,6 +56,7 @@ class ModelConfig:
 
     # --- simulation ---
     n_sims: int = 10000
+    game_total_sd_scale: float = 0.80  # calibrated against held-out game totals
     pace_sd: float = 4.0               # game-to-game possession noise
     min_sd_floor: float = 3.0
     min_sd_default: float = 6.0
