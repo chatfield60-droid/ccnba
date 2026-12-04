@@ -67,6 +67,6 @@ def main():
     snapshot_id=hashlib.sha256(predictions_json.encode()).hexdigest()
     (dest/'players.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in box],allow_nan=False))
     (dest/'games.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in games],allow_nan=False))
-    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-dec04-game-total-calibration-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in pred) for t in ('suggested','lean','pass')}}))
+    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-dec04-risk-limit-250-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in pred) for t in ('suggested','lean','pass')}}))
     print(dest)
 if __name__=='__main__':main()

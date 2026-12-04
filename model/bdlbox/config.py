@@ -99,6 +99,7 @@ class ModelConfig:
     suggest_team_markets: bool = False # team lines can't be suggested until a team model earns weight
     suggest_overs: bool = True
     suggested_markets: tuple = ("pts", "reb", "ast", "fg3m", "pr", "pa", "ra", "pra")
+    recommendation_min_odds: int = -250  # favorites risk at most 2.5u to win 1u
     suggested_min_ev: float = 0.08     # suggested = calibrated EV 8-15% + every backup check
     suggested_high_prob_min_ev: float = 0.06
     suggested_high_prob_min_p: float = 0.65

@@ -351,6 +351,8 @@ def _classify(r, text, fails, game_fail, cfg):
     team = r.get("mkt") in ("total", "team_total", "spread", "moneyline")
     if team and not cfg.team_markets_live:
         why_not.append("team markets suspended: graded results showed the model worse than the market")
+    if odds < cfg.recommendation_min_odds:
+        why_not.append(f"price shorter than {cfg.recommendation_min_odds}: exceeds the {abs(cfg.recommendation_min_odds) / 100:g}u risk limit")
     if game_fail:
         why_not.append("game check: " + "; ".join(game_fail))
     if not r.get("directional", True):
