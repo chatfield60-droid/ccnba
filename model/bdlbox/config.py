@@ -95,6 +95,7 @@ class ModelConfig:
     calib_w_market: dict = field(default_factory=lambda: {
         "pts": 0.259, "reb": 0.459, "ast": 0.366, "fg3m": 0.414,
         "pr": 0.327, "pa": 0.201, "ra": 0.354, "pra": 0.303})
+    rebound_milestone_weight_scale: float = 0.50  # shrink positive one-sided rebound edges
     team_markets_live: bool = True     # every team line gets a prediction row
     suggest_team_markets: bool = False # team lines can't be suggested until a team model earns weight
     suggest_overs: bool = True

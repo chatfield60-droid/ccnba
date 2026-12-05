@@ -51,7 +51,7 @@ def _display_prob(pm, mo, cfg):
     return float(_sigmoid(_logit(mo) + w * d))
 
 
-def _calibrate(pdisp, mo, cfg, kind="player", mkt=None):
+def _calibrate(pdisp, mo, cfg, kind="player", mkt=None, weight_scale=1.0):
     """Graded-results calibration (fit-market): final = market + w * (model - market) in log-odds.
     w is measured on graded picks; it depends on which side the model's edge is on.
     Team markets measured negative (model worse than no model), so their w is 0 until refit."""
@@ -63,7 +63,7 @@ def _calibrate(pdisp, mo, cfg, kind="player", mkt=None):
         w = cfg.calib_w_market[mkt]
     else:
         w = cfg.calib_w["player_over"] if pdisp >= mo else cfg.calib_w["player_under"]
-    return float(_sigmoid(_logit(mo) + w * (_logit(pdisp) - _logit(mo))))
+    return float(_sigmoid(_logit(mo) + weight_scale * w * (_logit(pdisp) - _logit(mo))))
 
 
 def _bound_ev(ev, cfg):
@@ -151,7 +151,10 @@ def side_over_cal(p, mo, do, du):
 def _one_sided(p_yes, yes_odds, cfg, mkt=None):
     """Milestone (yes-only price). No devig possible, so the vigged implied is the reference."""
     mo = implied(yes_odds)
-    pdisp = _calibrate(p_yes, mo, cfg, mkt=mkt) if cfg.calib_enabled else _display_prob(p_yes, mo, cfg)
+    # One-sided rebound prices lack the paired consensus used by regular lines.
+    weight_scale = cfg.rebound_milestone_weight_scale if mkt == "reb" and p_yes > mo else 1.0
+    pdisp = (_calibrate(p_yes, mo, cfg, mkt=mkt, weight_scale=weight_scale)
+             if cfg.calib_enabled else _display_prob(p_yes, mo, cfg))
     pdisp = _longshot_prob(pdisp, yes_odds)
     ev_raw, ev, p_shown = _priced(p_yes, pdisp, _dec(yes_odds), mo, cfg)
     return dict(ev_calibrated_raw=round(float(pdisp * _dec(yes_odds) - 1), 4),
