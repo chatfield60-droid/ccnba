@@ -53,6 +53,8 @@ function RecapTotals({title,totals}:{title:string;totals:ResultsTotals}){
 
 export default async function Matchups({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const [params,board,feed,recap]=await Promise.all([searchParams,slate(),scoreFeed(),latestResults()]);
+ const recapDate=recap?.date?new Date(`${recap.date}T00:00:00Z`):null;
+ const recapDay=recapDate?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(recapDate):'';
  const rows=safe(board.predictions),fixtures=fixtureList(board.games,feed);
  const selected=chosenFixture(fixtures,param(params.fixture),new Set(rows.map(r=>Number(r.game_id))));
  const current=board.date===easternDate(),statusById=new Map(feed.games.map(g=>[Number(g.game_id),g]));
@@ -78,7 +80,7 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
   {recap?.date?<section className="site-panel dashboard-recap" aria-labelledby="dashboard-recap-heading">
    <div className="panel-heading"><div><h2 id="dashboard-recap-heading">Latest NBA results</h2><time className="muted small" dateTime={recap.date}>{new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(`${recap.date}T00:00:00Z`))}</time></div><a className="quiet-link" href={`/results?date=${recap.date}&tier=suggested#graded-picks`}>Full results</a></div>
    <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.suggested}/><RecapTotals title="Leans" totals={recap.leans}/></div>
-   {recap.picks.length?<details className="recap-picks"><summary>Suggested picks ({recap.picks.length})</summary><ul className="day-picks">{recap.picks.map(r=><li key={`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}`}>
+   {recap.picks.length?<details className="recap-picks"><summary>Suggested pick results for {recapDay} ({recap.picks.length})</summary><ul className="day-picks">{recap.picks.map(r=><li key={`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}`}>
     <div>{r.player?<strong>{r.player}</strong>:null}<span>{r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat)} · {price(r.odds)}</span></div>
     <div><strong className={r.result==='win'?'positive':r.result==='loss'?'negative':undefined}>{r.result.charAt(0).toUpperCase()+r.result.slice(1)}</strong>{r.actual!=null&&r.stat!=='spread'?<small>Actual {r.actual}</small>:null}</div>
    </li>)}</ul></details>:null}
