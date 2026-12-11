@@ -44,6 +44,6 @@ export default async function Games({searchParams}:{searchParams:Promise<Record<
     <section className="section"><h2>Today&apos;s games</h2>{todaysGames.length?<div className="matchup-grid">{todaysGames.map(g=><GameCard key={g.game_id} game={g} projection={projections.get(g.game_id)} players={board.players}/>)}</div>:<div className="empty">No games on today&apos;s slate.</div>}</section>
     {upcoming.length?<section className="section"><h2>Up next</h2><div className="matchup-grid">{upcoming.map(g=><GameCard key={g.game_id} game={g}/>)}</div></section>:null}
     <section className="section"><h2>Recent finals</h2>{finals.length?<div className="matchup-grid">{finals.map(g=><GameCard key={g.game_id} game={g} projection={projections.get(g.game_id)} graded={teamMarkets.get(g.game_id)}/>)}</div>:<div className="empty">Final scores will appear after games finish.</div>}</section>
-    <section className="section"><h2>Team markets</h2><p className="muted small">Prices are shown for comparison. Team markets are not suggested plays.</p>{rows.length?<BoardTable rows={rows} params={params} basePath="/games"/>:<div className="empty">No team lines.</div>}</section>
+    <section className="section"><h2>Team markets</h2><p className="muted small">Qualifying spreads appear as Suggested plays.</p>{rows.length?<BoardTable rows={rows} params={params} basePath="/games"/>:<div className="empty">No team lines.</div>}</section>
   </>;
 }

@@ -5,13 +5,14 @@ Every offered line gets a row (tier suggested | lean | pass, with the reason it 
   EV shown is always under 15%
   suggested = today's top N eligible leans by calibrated EV: single-stat market, unders only
               (until refit), every backup check passed, at most two different stats per player
-  team markets (spread, game total, team total) are priced but shown as pass while suspended
+  qualifying spread leans are Suggested under the spread policy
 Book prices are compared to model output; they never feed the projections (box_<date>.csv).
 """
 import numpy as np
 import pandas as pd
 
 from .config import ModelConfig
+from .longshots import market_blend
 from .project import _logit, _sigmoid, american, implied
 
 # BDL prop_type / Staicy names -> internal stat keys
@@ -156,6 +157,8 @@ def _one_sided(p_yes, yes_odds, cfg, mkt=None):
     pdisp = (_calibrate(p_yes, mo, cfg, mkt=mkt, weight_scale=weight_scale)
              if cfg.calib_enabled else _display_prob(p_yes, mo, cfg))
     pdisp = _longshot_prob(pdisp, yes_odds)
+    if cfg.longshot_market_trial_offset is not None and 400 <= yes_odds < 600:
+        pdisp = market_blend(pdisp, yes_odds, cfg.longshot_market_trial_offset, .5)
     ev_raw, ev, p_shown = _priced(p_yes, pdisp, _dec(yes_odds), mo, cfg)
     return dict(ev_calibrated_raw=round(float(pdisp * _dec(yes_odds) - 1), 4),
                 direction="YES" if p_yes >= 0.5 else "NO", p_hit=round(max(p_yes, 1 - p_yes), 4),
@@ -368,6 +371,8 @@ def _classify(r, text, fails, game_fail, cfg):
         return dict(r, tier="pass", suggest_ok=False, reason="; ".join(why_not + ["no edge after calibration"]))
     if why_not:
         return dict(r, tier="pass", suggest_ok=False, reason="; ".join(why_not))
+    if r.get("mkt") == "spread":
+        return dict(r, tier="suggested", suggest_ok=False, reason="")
     elig = list(fails)
     pm_side = r["p_model_nv"] if r["pick"] in ("OVER", "YES", "HOME") else 1 - r["p_model_nv"]
     mk_side = r["mkt_nv"] if r["pick"] in ("OVER", "YES", "HOME") else 1 - r["mkt_nv"]

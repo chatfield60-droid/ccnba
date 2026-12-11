@@ -31,12 +31,14 @@ if sum(1 for _ in open('lines.csv'))<=1:
  if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs','push-public','publish/results/history.json')
  raise SystemExit(0)
 run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--calibration-trial')
-run(sys.executable,'pipeline/publish.py','--date',date)
+run('node','pipeline/blob.mjs','pull-slate',date)
+run(sys.executable,'pipeline/publish.py','--date',date,'--game-db','bdl_nba.sqlite')
 from archive_calibration import archive
 calibration_archive=archive(date)
 run('node','pipeline/blob.mjs','pull-history',yesterday)
 run(sys.executable,'pipeline/grade.py','--date',yesterday)
 run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl',calibration_archive)
+print(f'Private +400 to +599 longshot trial archived for {date}')
 run('node','pipeline/blob.mjs','push-public',*[str(x) for x in (Path('publish/slates')/date).glob('*.json')])
 if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs','push-public','publish/results/history.json')
 

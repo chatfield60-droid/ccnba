@@ -1,5 +1,6 @@
 """Validate model outputs and produce only public JSON files."""
 import math
+import sqlite3
 import argparse,csv,json,os,sys,datetime,hashlib
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -35,8 +36,46 @@ def public_prediction(row):
         result['market_sides'] = sides
     return result
 
+
+def is_suggested_spread(row):
+    odds = numeric(row.get("odds"))
+    ev = numeric(row.get("ev"))
+    return (row.get("stat") == "spread" and row.get("tier") == "suggested"
+            and row.get("pick") in ("HOME", "AWAY") and not row.get("player_id")
+            and odds is not None and math.isfinite(odds) and odds >= -250 and abs(odds) >= 100
+            and ev is not None and 0 < ev < .15)
+
+
+def preserve_pregame_spreads(predictions, prior_path, game_db, date, game_ids):
+    """Keep the last posted spread for a game after tip. Suppress fresh live recommendations."""
+    with sqlite3.connect(game_db) as db:
+        scheduled = db.execute(
+            "SELECT game_id, datetime, postponed FROM games WHERE date=?", (date,)
+        ).fetchall()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    open_games = set()
+    for game_id, scheduled_at, postponed in scheduled:
+        if scheduled_at and not postponed:
+            tip = datetime.datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+            if tip.tzinfo is not None and tip > now:
+                open_games.add(game_id)
+    previous = json.loads(prior_path.read_text()) if prior_path.exists() else []
+    locked = {
+        (r["game_id"], r["line"]): r for r in previous
+        if is_suggested_spread(r) and r["game_id"] in game_ids and r["game_id"] not in open_games
+    }
+    current = []
+    for row in predictions:
+        if row["stat"] == "spread" and row["game_id"] not in open_games:
+            if (row["game_id"], row["line"]) in locked:
+                continue
+            if row["tier"] == "suggested":
+                row = dict(row, tier="lean", reason="Pregame recommendation window closed")
+        current.append(row)
+    return [*locked.values(), *current]
+
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--date',required=True);ap.add_argument('--out',default='out');ap.add_argument('--publish',default='publish');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--date',required=True);ap.add_argument('--out',default='out');ap.add_argument('--publish',default='publish');ap.add_argument('--game-db');a=ap.parse_args()
     src=Path(a.out);pred=rows(src/f'predictions_{a.date}.csv');box=rows(src/f'box_{a.date}.csv');games=rows(src/f'games_{a.date}.csv')
     projected={(identifier(r.get('game_id')),identifier(r.get('player_id'))) for r in box}
     game_ids={identifier(r.get('game_id')) for r in games}
@@ -50,9 +89,15 @@ def main():
         ev=numeric(r.get('ev'));raw=numeric(r.get('ev_calibrated_raw'))
         if ev is None or ev>=.15 or raw is not None and raw>=.15:raise ValueError('A 15% EV row reached predictions')
         chance=numeric(r.get('p_display'))
-        if r.get('tier')=='suggested' and (not (ev>=.08 or ev>=.06 and chance is not None and chance>=.65) or r.get('stat') in ('game_total','team_total','spread','moneyline')):raise ValueError('Invalid suggested row')
+        if r.get("tier") == "suggested":
+            if r.get("stat") == "spread":
+                if not is_suggested_spread(r) or r.get("directional") != "True":
+                    raise ValueError("Invalid Suggested spread")
+            elif (r.get("stat") in ("game_total", "team_total", "moneyline")
+                  or not (ev >= .08 or ev >= .06 and chance is not None and chance >= .65)):
+                raise ValueError("Invalid Suggested player prop")
     from collections import Counter
-    suggested=[r for r in pred if r.get('tier')=='suggested']
+    suggested=[r for r in pred if r.get('tier')=='suggested' and r.get('stat')!='spread']
     identities=[(r.get('game_id'),r.get('player_id') or r.get('player')) for r in suggested]
     selections=[identity+(r.get('stat'),) for identity,r in zip(identities,suggested)]
     if len(selections)!=len(set(selections)):raise ValueError('Multiple suggested lines for the same player/stat')
@@ -62,11 +107,17 @@ def main():
         if r.get('team_id'):teams[r['team_id']]=teams.get(r['team_id'],0)+(numeric(r.get('min')) or 0)*(numeric(r.get('p_active')) or 0)
     if any(not 236<=v<=246 for v in teams.values()):raise ValueError(f'Expected minutes outside range: {teams}')
     dest=Path(a.publish)/'slates'/a.date;dest.mkdir(parents=True,exist_ok=True)
-    predictions_json=json.dumps([public_prediction(r) for r in pred],allow_nan=False)
+    public = [public_prediction(r) for r in pred]
+    if a.game_db:
+        public = preserve_pregame_spreads(public, dest/'predictions.json', a.game_db, a.date, game_ids)
+    spreads = [(r["game_id"], r["line"]) for r in public if is_suggested_spread(r)]
+    if len(spreads) != len(set(spreads)):
+        raise ValueError("Duplicate Suggested spread on the same game and handicap")
+    predictions_json=json.dumps(public,allow_nan=False)
     (dest/'predictions.json').write_text(predictions_json)
     snapshot_id=hashlib.sha256(predictions_json.encode()).hexdigest()
     (dest/'players.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in box],allow_nan=False))
     (dest/'games.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in games],allow_nan=False))
-    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-dec05-rebound-milestone-calibration-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in pred) for t in ('suggested','lean','pass')}}))
+    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-suggested-spreads-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in public) for t in ('suggested','lean','pass')}}))
     print(dest)
 if __name__=='__main__':main()

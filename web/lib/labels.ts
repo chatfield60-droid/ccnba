@@ -25,3 +25,10 @@ export function selectionLabel(pick:string,line:number|undefined,stat:string){
 }
 
 export function resultSide(pick:string){return pick==='YES'||pick==='OVER'?'Over':pick==='NO'||pick==='UNDER'?'Under':pick;}
+
+export function spreadLabel(pick:string,line:number,game?:string){
+ const [away,home]=game?.split(' @ ')??[];
+ const team=pick==='HOME'?home:away;
+ const handicap=pick==='HOME'?line:-line;
+ return `${team||pick} ${handicap>0?'+':''}${handicap||0}`;
+}

@@ -90,7 +90,8 @@ def main():
     lines = pd.DataFrame(rows)
     lp = os.path.join(tmp, "lines.csv"); lines.to_csv(lp, index=False)
     out = os.path.join(tmp, "out")
-    r = project_date(store, "2026-10-20", cfg, out, lp, n_sims=4000)
+    r = project_date(store, "2026-10-20", cfg, out, lp, n_sims=4000, calibration_trial=True)
+    assert os.path.isfile(os.path.join(out, "trial_longshot_market_blend_2026-10-20.csv"))
     T, Pl = r["teams"], r["players"]
     print(T.to_string(index=False))
     print("gaps:", r["gaps"])

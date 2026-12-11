@@ -130,6 +130,8 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
 
             measured = {stat: weight / 1.22 for stat, weight in cfg.calib_w_market.items()}
             candidates = {
+                # Fit on pre-tip +400 to +599 milestones through Dec. 8, 2026.
+                "longshot_market_blend": replace(cfg, longshot_market_trial_offset=-0.101217),
                 "remove_uplift": replace(
                     cfg, calib_w_market=measured,
                     calib_w={side: weight / 1.22 for side, weight in cfg.calib_w.items()},

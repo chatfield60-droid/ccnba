@@ -2,7 +2,7 @@ import {history} from '../../lib/data';
 import ResultsTable from '../../components/ResultsTable';
 import ResultsChart from '../../components/ResultsChart';
 import type {ResultDay} from '../../components/ResultsChart';
-import {statLabel,selectionLabel,resultSide} from '../../lib/labels';
+import {statLabel,selectionLabel,resultSide,spreadLabel} from '../../lib/labels';
 import type {Graded} from '../../lib/data';
 
 export const dynamic='force-dynamic';
@@ -22,10 +22,16 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  const leans=rows.filter(r=>r.tier==='lean'&&r.result!=='void');
  const a=metrics(suggested),b=metrics(leans);
  const settled=suggested.filter(r=>r.result==='win'||r.result==='loss');
+ const spreadCloses=suggested.filter(r=>r.stat==='spread'&&r.close_points!=null);
+ const better=spreadCloses.filter(r=>r.close_points!>0).length;
+ const worse=spreadCloses.filter(r=>r.close_points!<0).length;
+ const same=spreadCloses.filter(r=>r.close_points===0);
+ const priceBetter=same.filter(r=>r.close_odds!=null&&r.odds>r.close_odds).length;
+ const spreadMean=spreadCloses.length?spreadCloses.reduce((sum,r)=>sum+r.close_points!,0)/spreadCloses.length:0;
  const bands=[{label:'Below 6%',low:-Infinity,high:.06},{label:'6% to <8%',low:.06,high:.08},{label:'8% to <10%',low:.08,high:.10},{label:'10% to <12%',low:.10,high:.12},{label:'12% to <14%',low:.12,high:.14},{label:'14% to <15%',low:.14,high:.15},{label:'15% or higher',low:.15,high:Infinity}];
  const categories=[
   {title:'By EV at posting',description:'The model’s expected return when each pick was posted. Range endpoints do not overlap.',groups:bands.map(b=>({label:b.label,rows:settled.filter(r=>r.ev>=b.low&&r.ev<b.high)})).filter(g=>g.rows.length)},
-  {title:'By stat type',description:'How Suggested plays performed in each player stat market.',groups:[...new Set(settled.map(r=>r.stat))].sort().map(stat=>({label:statLabel(stat),rows:settled.filter(r=>r.stat===stat)}))},
+  {title:'By stat type',description:'How Suggested plays performed in each market.',groups:[...new Set(settled.map(r=>r.stat))].sort().map(stat=>({label:statLabel(stat),rows:settled.filter(r=>r.stat===stat)}))},
   {title:'By bet side',description:'Over includes X+ milestone bets; Under includes below-milestone bets.',groups:[...new Set(settled.map(r=>resultSide(r.pick)))].sort().map(side=>({label:side,rows:settled.filter(r=>resultSide(r.pick)===side)}))}
  ];
  const dates=settled.map(r=>r.date).sort();
@@ -37,7 +43,7 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  const days:ResultDay[]=calendar.map(date=>{
   const picks=byDate.get(date)||[];
   const m=metrics(picks);cumulative+=m.units;
-  return{date,units:m.units,cumulative,record:m.record,roi:m.roi,picks:picks.map((r,i)=>({id:`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}-${i}`,player:r.player||r.game||'Game',selection:selectionLabel(r.pick,r.line,r.stat),odds:`${r.odds>0?'+':''}${r.odds}`,actual:r.actual,result:r.result,units:Number(r.units)}))};
+  return{date,units:m.units,cumulative,record:m.record,roi:m.roi,picks:picks.map((r,i)=>({id:`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}-${i}`,player:r.player||r.game||'Game',selection:r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat),odds:`${r.odds>0?'+':''}${r.odds}`,actual:r.actual,result:r.result,units:Number(r.units)}))};
  });
  const requestedDate=param(params.date),date=/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)?requestedDate:'';
  const tier=['suggested','lean','pass'].includes(param(params.tier))?param(params.tier):'';
@@ -51,6 +57,7 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
   <section className="section results-breakdown"><h2>Suggested performance</h2><p className="breakdown-intro">{settled.length} settled picks{dates.length?` · ${dates[0]} to ${dates.at(-1)}`:''}</p><details className="results-notes"><summary>How to read these results</summary><p>Records show wins and losses. Pushes, voids, and pending picks are excluded. Profit is net units won or lost; ROI is profit divided by units risked. EV is the model estimate at posting. Over includes X+ milestone bets (20+ wins at 20); exact thresholds remain on each pick. Each pick appears once in each section; do not add sections together.</p></details>
   {settled.length?categories.map(category=><section className="breakdown-category" key={category.title}><h3>{category.title}</h3><table className="performance-table"><caption className="sr-only">{category.description}</caption><thead><tr><th scope="col">{category.title==='By EV at posting'?'EV range':category.title==='By stat type'?'Stat':'Side'}</th><th scope="col">Record</th><th scope="col">Profit</th><th scope="col">ROI</th></tr></thead><tbody>{category.groups.map(group=>{const m=metrics(group.rows);return <tr key={group.label}><th scope="row">{group.label}</th><td><strong>{m.record}</strong><small>{m.count} picks</small></td><td className={m.units>=0?'positive':'negative'} title={`${m.risk.toFixed(2)}u risked`}>{m.units>0?'+':''}{m.units.toFixed(2)}u</td><td className={m.roi>=0?'positive':'negative'}>{m.roi>0?'+':''}{m.roi.toFixed(1)}%</td></tr>})}</tbody></table></section>):<div className="empty">No settled Suggested plays.</div>}</section>
 
+  <section className="section"><h2>Suggested spreads vs DraftKings close</h2>{spreadCloses.length?<p>{spreadCloses.length} matched · {better} better line · {same.length} same line ({priceBetter} better price) · {worse} worse line · {spreadMean>0?'+':''}{spreadMean.toFixed(2)} pts on average</p>:<p className="muted">Closing prices appear after games are final and a DraftKings close is available.</p>}</section>
   <section className="section"><h2>Cumulative units</h2><ResultsChart key={date} days={days} initialDate={date}/></section>
   <section className="section" id="graded-picks"><h2>Every graded pick</h2>{rows.length?<ResultsTable rows={filtered.slice((page-1)*100,page*100)} total={filtered.length} page={page} pages={pages} tier={tier} q={q} date={date}/>:<div className="empty">No graded picks yet.</div>}</section>
  </>;
