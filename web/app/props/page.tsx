@@ -1,3 +1,4 @@
+import {openSuggestedProps} from '../../lib/picks';
 import type {Metadata} from 'next';
 import MatchupBanner from '../../components/MatchupBanner';
 import FixturePicker from '../../components/FixturePicker';
@@ -22,7 +23,7 @@ export default async function Props({searchParams}:{searchParams:Promise<Record<
  const current=board.date===easternDate(),open=current&&oddsOpen(score);
  const rows=open?predictions.filter(r=>r.player_id&&Number(r.game_id)===Number(game?.game_id)):[];
  const statusById=new Map(feed.games.map(g=>[Number(g.game_id),g]));
- const suggested=current?predictions.filter(r=>r.player_id&&r.tier==='suggested'&&r.ev>=.08&&oddsOpen(statusById.get(Number(r.game_id)))).sort((a,b)=>b.ev-a.ev):[];
+ const suggested=current?openSuggestedProps(predictions,statusById):[];
  const edges=rows.filter(r=>['suggested','lean'].includes(r.tier)&&r.ev>0).sort((a,b)=>(a.tier==='suggested'?0:1)-(b.tier==='suggested'?0:1)||b.ev-a.ev).slice(0,24);
  const longOdds=suggested.filter(r=>r.odds>=100).sort((a,b)=>b.odds-a.odds).slice(0,6);
  const seen=new Set<string>();
@@ -30,7 +31,7 @@ export default async function Props({searchParams}:{searchParams:Promise<Record<
  const ladders=findPositiveEvLadders(rows);
  return <>
  <section className="page-heading"><div><span className="eyebrow">NBA / {board.date||'Awaiting slate'}</span><h1>Player props</h1><p>Available prices, fair odds, and model edges.</p></div><div className="page-stats"><span><b>{suggested.length}</b> Suggested</span><span><b>{fixtures.length}</b> Matchups</span></div></section>
- <section className="suggested-section" aria-labelledby="suggested-heading"><div className="sectionhead"><h2 id="suggested-heading">Suggested plays <span className="count-badge">{suggested.length}</span></h2><span className="muted small">8% EV or higher</span></div>{suggested.length?<div className="edge-list mobile-carousel">{suggested.map((r,i)=><PickCard key={`${r.game_id}-${r.player_id}-${r.stat}-${r.line}-${i}`} row={r}/>)}</div>:<div className="empty">No open Suggested plays at 8% EV or higher. Explore available player lines below.</div>}</section>
+ <section className="suggested-section" aria-labelledby="suggested-heading"><div className="sectionhead"><h2 id="suggested-heading">Suggested plays <span className="count-badge">{suggested.length}</span></h2></div>{suggested.length?<div className="edge-list mobile-carousel">{suggested.map((r,i)=><PickCard key={`${r.game_id}-${r.player_id}-${r.stat}-${r.line}-${i}`} row={r}/>)}</div>:<div className="empty">No open Suggested player props.</div>}</section>
  <section className="matchup-browser"><div className="sectionhead"><h2>Choose a matchup</h2><span className="muted small">{fixtures.length} games</span></div><FixturePicker fixtures={fixtures} selected={fixture} base="/props" view={view}/></section>
  {game?<MatchupBanner game={game} score={score}/>:null}
  {!open?<p className="closed-prices">This matchup’s prices are closed. Choose an upcoming game for available props.</p>:null}

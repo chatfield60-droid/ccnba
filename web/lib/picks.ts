@@ -1,4 +1,9 @@
-import type {Prediction} from './data';
+import type {Prediction,ScoreGame} from './data';
+import {oddsOpen} from './matchup';
+
+export function openSuggestedProps(rows:Prediction[], scores:Map<number,ScoreGame>){
+ return rows.filter(r=>r.player_id&&r.tier==='suggested'&&oddsOpen(scores.get(Number(r.game_id)))).sort((a,b)=>b.ev-a.ev);
+}
 export type TopPick=Prediction&{category:string};
 export function topPickMix(rows:Prediction[],limit=6):TopPick[]{
  const qualified=rows.filter(r=>['suggested','lean'].includes(r.tier)&&r.ev>0&&r.ev<.15&&Number.isFinite(Number(r.p_display))&&r.player_id);

@@ -7,7 +7,7 @@ export type ScoreGame={game_id:number;date:string;starts_at?:string;status:'sche
 export type ScoreFeed={updated_at:string;games:ScoreGame[]};
 export type Graded={date:string;snapshot_id?:string;player?:string;game?:string;game_id?:number;stat:string;line:number;pick:string;odds:number;book?:string;ev:number;tier:string;actual:number|null;result:string;units:number;close_book?:string;close_line?:number;close_odds?:number;close_points?:number};
 export type ResultsTotals={wins:number;losses:number;pushes:number;voids:number;pending:number;units:number;roi:number|null};
-export type ResultsRecap={date:string|null;suggested:ResultsTotals;leans:ResultsTotals;picks:Pick<Graded,'player'|'game'|'game_id'|'stat'|'line'|'pick'|'odds'|'actual'|'result'>[]};
+export type ResultsRecap={date:string|null;suggested:ResultsTotals;leans:ResultsTotals;yearToDate?:{year:number;suggested:ResultsTotals;leans:ResultsTotals};picks:Pick<Graded,'player'|'game'|'game_id'|'stat'|'line'|'pick'|'odds'|'actual'|'result'>[]};
 async function read<T>(path:string,fallback:T):Promise<T>{
  if(process.env.NODE_ENV==='development'&&process.env.NBA_UI_FIXTURES_DIR){
   try{const {readFile}=await import('node:fs/promises');const {join}=await import('node:path');return JSON.parse(await readFile(join(process.env.NBA_UI_FIXTURES_DIR,path),'utf8')) as T}catch{return fallback}

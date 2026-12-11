@@ -1,5 +1,7 @@
 """Publish the latest results recap for the dashboard."""
 from collections import Counter
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import json
 
 
@@ -19,8 +21,12 @@ def write_summary(history_path):
     history = json.loads(history_path.read_text())
     date = max((row["date"] for row in history if row["result"] in ("win", "loss", "push", "void")),
                default=None)
+    year = datetime.now(ZoneInfo("America/New_York")).year
     suggested, leans = [], []
+    ytd = {"suggested": [], "lean": []}
     for row in history:
+        if row["date"].startswith(f"{year}-") and row["tier"] in ytd:
+            ytd[row["tier"]].append(row)
         if row["date"] != date:
             continue
         if row["tier"] == "suggested":
@@ -30,6 +36,7 @@ def write_summary(history_path):
     fields = ("player", "game", "game_id", "stat", "line", "pick", "odds", "actual", "result")
     summary = {
         "date": date, "suggested": summarize(suggested), "leans": summarize(leans),
+        "yearToDate": {"year": year, "suggested": summarize(ytd["suggested"]), "leans": summarize(ytd["lean"])},
         "picks": [{key: row.get(key) for key in fields} for row in suggested],
     }
     dest = history_path.with_name("latest-summary.json")
