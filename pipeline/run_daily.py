@@ -1,6 +1,7 @@
 import datetime,os,subprocess,sys,json
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from results_summary import write_summary
 ET=ZoneInfo('America/New_York');now=datetime.datetime.now(ET);today=now.date();date=today.isoformat();yesterday=(today-datetime.timedelta(days=1)).isoformat()
 expected_cron='17 4,7,10,13,16,19 * * *' if now.utcoffset().total_seconds()==-4*3600 else '17 5,8,11,14,17,20 * * *'
 if os.environ.get('GITHUB_EVENT_NAME')=='schedule' and os.environ.get('SCHEDULE_CRON')!=expected_cron:raise SystemExit(0)
@@ -23,7 +24,8 @@ def publish_recent_grades():
         run('node', 'pipeline/blob.mjs', 'pull-calibration', day)
         run(sys.executable, 'pipeline/grade.py', '--date', day)
     if result_file.exists():
-        run('node', 'pipeline/blob.mjs', 'push-public', str(result_file))
+        summary_file = write_summary(result_file)
+        run('node', 'pipeline/blob.mjs', 'push-public', str(result_file), str(summary_file))
 
 def score_previous_longshot_trial():
     try:

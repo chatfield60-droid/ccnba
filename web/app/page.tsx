@@ -1,10 +1,10 @@
 import FixturePicker from "../components/FixturePicker";
 import MatchupBanner from '../components/MatchupBanner';
-import {safe,scoreFeed,slate} from '../lib/data';
+import {latestResults,safe,scoreFeed,slate} from '../lib/data';
 import {chosenFixture,easternDate,fixtureList,gameMarkets,number,oddsOpen,pct,price,teamName,tip} from '../lib/matchup';
 import {nearSuggestionFloor} from '../lib/picks';
 import {selectionLabel,spreadLabel} from '../lib/labels';
-import type {Prediction} from '../lib/data';
+import type {Prediction,ResultsTotals} from '../lib/data';
 
 export const revalidate=30;
 const param=(v:string|string[]|undefined)=>Array.isArray(v)?v[0]:v;
@@ -36,8 +36,23 @@ function comparisonRows(markets:Prediction[]){
  });
 }
 
+const signed=(value:number)=>`${value>0?'+':''}${value.toFixed(2)}`;
+
+function RecapTotals({title,totals}:{title:string;totals:ResultsTotals}){
+ const {wins,losses,pushes,voids,pending,units,roi}=totals;
+ return <div className="recap-group">
+  <h3>{title}</h3>
+  <dl className="day-summary">
+   <div><dt>Record</dt><dd>{wins}–{losses}{pushes?`–${pushes}`:''}</dd></div>
+   <div><dt>Net units</dt><dd className={units>0?'positive':units<0?'negative':undefined}>{signed(units)}u</dd></div>
+   <div><dt>ROI</dt><dd className={roi&&roi>0?'positive':roi&&roi<0?'negative':undefined}>{roi==null?'—':`${signed(roi)}%`}</dd></div>
+  </dl>
+  {voids||pending?<p className="muted small">{[voids?`${voids} void${voids===1?'':'s'}`:'',pending?`${pending} pending`:''].filter(Boolean).join(' · ')}</p>:null}
+ </div>;
+}
+
 export default async function Matchups({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
- const [params,board,feed]=await Promise.all([searchParams,slate(),scoreFeed()]);
+ const [params,board,feed,recap]=await Promise.all([searchParams,slate(),scoreFeed(),latestResults()]);
  const rows=safe(board.predictions),fixtures=fixtureList(board.games,feed);
  const selected=chosenFixture(fixtures,param(params.fixture),new Set(rows.map(r=>Number(r.game_id))));
  const current=board.date===easternDate(),statusById=new Map(feed.games.map(g=>[Number(g.game_id),g]));
@@ -50,6 +65,14 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
  const home=String(game?.home||score?.home||'Home'),away=String(game?.away||score?.away||'Away');
  return <>
   <section className="page-heading"><div><span className="eyebrow">NBA / {board.date}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p></div><a className="primary-link" href="/props">Explore player props</a></section>
+  {recap?.date?<section className="site-panel dashboard-recap" aria-labelledby="dashboard-recap-heading">
+   <div className="panel-heading"><div><h2 id="dashboard-recap-heading">Latest NBA results</h2><time className="muted small" dateTime={recap.date}>{new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(`${recap.date}T00:00:00Z`))}</time></div><a className="quiet-link" href={`/results?date=${recap.date}&tier=suggested#graded-picks`}>Full results</a></div>
+   <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.suggested}/><RecapTotals title="Leans" totals={recap.leans}/></div>
+   {recap.picks.length?<details className="recap-picks"><summary>Suggested picks ({recap.picks.length})</summary><ul className="day-picks">{recap.picks.map(r=><li key={`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}`}>
+    <div>{r.player?<strong>{r.player}</strong>:null}<span>{r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat)} · {price(r.odds)}</span></div>
+    <div><strong className={r.result==='win'?'positive':r.result==='loss'?'negative':undefined}>{r.result.charAt(0).toUpperCase()+r.result.slice(1)}</strong>{r.actual!=null&&r.stat!=='spread'?<small>Actual {r.actual}</small>:null}</div>
+   </li>)}</ul></details>:null}
+  </section>:null}
   {spreads.length>0?<section className="site-panel edge-panel"><div className="panel-heading"><h2>Suggested spreads</h2></div><div className="watchlist">{spreads.map(r=><a className="watch-row" href={`/?fixture=${r.game_id}`} key={`${r.game_id}-${r.line}-${r.pick}`}><span><strong>{spreadLabel(r.pick,Number(r.line),r.game)}</strong><small>{r.game}</small></span><span><strong>{price(r.odds)}</strong><small>{r.book} · {pct(r.ev)} EV</small></span></a>)}</div></section>:null}
   <section className="matchup-browser"><div className="sectionhead"><h2>Choose a matchup</h2><span className="muted small">{fixtures.length} games</span></div><FixturePicker fixtures={fixtures} selected={String(game?.game_id||'')}/></section>
   {game?<>
