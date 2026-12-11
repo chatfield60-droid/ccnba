@@ -16,6 +16,10 @@ def archive(date,out='out',lines='lines.csv'):
              'lines_sha256':hashlib.sha256(prices.encode()).hexdigest(),
              'calibration_weights':cfg.calib_w,'market_calibration_weights':cfg.calib_w_market,
              'predictions_csv':forecasts,'lines_csv':prices}
+    public_file = meta.with_name('predictions.json')
+    if public_snapshot_id and public_file.exists():
+        payload['public_predictions'] = json.loads(public_file.read_text())
+        payload['published_at_utc'] = payload['created_at_utc']
     payload['calibration_trials'] = {
         name: Path(out, f'trial_{name}_{date}.csv').read_text()
         for name in ('remove_uplift', 'rebounds_only', 'longshot_market_blend')
