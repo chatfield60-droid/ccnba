@@ -53,8 +53,12 @@ def evaluate(raw, boxes):
 
 
 def evaluate_longshots(raw, boxes):
+    return evaluate_longshot_rows(csv.DictReader(io.StringIO(raw)), boxes)
+
+
+def evaluate_longshot_rows(rows, boxes):
     groups = defaultdict(list)
-    for row in csv.DictReader(io.StringIO(raw)):
+    for row in rows:
         if row["pick"] != "YES" or row["stat"] not in STATS or not row["odds"]:
             continue
         if not 400 <= float(row["odds"]) < 600:
@@ -90,12 +94,72 @@ def evaluate_longshots(raw, boxes):
                 selected_wins=wins, selected_losses=defeats, selected_units=profit,
                 selected_roi=profit / settled if settled else None)
 
+
+def score_slate(paths, db_path, output):
+    versions = [json.loads(path.read_text()) for path in paths]
+    versions = [v for v in versions if "longshot_market_blend" in v.get("calibration_trials", {})]
+    if not versions:
+        return
+    day = versions[0]["date"]
+    if any(v["date"] != day for v in versions):
+        raise ValueError("Forecasts must belong to the same slate date")
+    with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        games = db.execute(
+            "SELECT game_id, status, datetime FROM games WHERE date=? AND postponed=0", (day,)
+        ).fetchall()
+        boxes = {(r["game_id"], r["player_id"]): r for r in db.execute(
+            "SELECT * FROM player_stats WHERE date=?", (day,)
+        )}
+    if not games or any(not (g["status"] or "").lower().startswith("final") for g in games):
+        print(f"Longshot trial waiting for final games on {day}")
+        return
+
+    by_game = {}
+    for version in sorted(versions, key=lambda v: v["created_at_utc"]):
+        published = datetime.fromisoformat(version["created_at_utc"].replace("Z", "+00:00"))
+        baseline = list(csv.DictReader(io.StringIO(version["predictions_csv"])))
+        candidate = list(csv.DictReader(io.StringIO(version["calibration_trials"]["longshot_market_blend"])))
+        present = {int(float(row["game_id"])) for row in baseline}
+        for game in games:
+            gid = game["game_id"]
+            if gid not in present or not game["datetime"]:
+                continue
+            tip = datetime.fromisoformat(game["datetime"].replace("Z", "+00:00"))
+            if tip.tzinfo is not None and published < tip:
+                by_game[gid] = version["public_snapshot_id"], {
+                    "baseline": [r for r in baseline if int(float(r["game_id"])) == gid],
+                    "longshot_market_blend": [r for r in candidate if int(float(r["game_id"])) == gid],
+                }
+    if set(by_game) - {gid for gid, _ in boxes}:
+        print(f"Longshot trial waiting for complete box scores on {day}")
+        return
+    summary = {
+        "date": day,
+        "snapshot_ids_by_game": {gid: info[0] for gid, info in by_game.items()},
+        "variants": {
+            name: evaluate_longshot_rows(
+                (r for _, variants in by_game.values() for r in variants[name]), boxes
+            )
+            for name in ("baseline", "longshot_market_blend")
+        },
+    }
+    result = json.dumps(summary, indent=2, allow_nan=False)
+    if output:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(result)
+    else:
+        print(result)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('archive', type=Path)
+    parser.add_argument('archive', type=Path, nargs="+")
     parser.add_argument('--db', type=Path, required=True)
+    parser.add_argument('--output', type=Path, help='Score the latest eligible archive per game and save privately')
     args = parser.parse_args()
-    data = json.loads(args.archive.read_text())
+    if len(args.archive) > 1 or args.output:
+        return score_slate(args.archive, args.db, args.output)
+    data = json.loads(args.archive[0].read_text())
     if not data.get('calibration_trials'):
         parser.error('Archive has no calibration candidates')
     with sqlite3.connect(args.db.resolve().as_uri() + '?mode=ro', uri=True) as db:

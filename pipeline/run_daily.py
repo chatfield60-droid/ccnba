@@ -5,6 +5,21 @@ ET=ZoneInfo('America/New_York');now=datetime.datetime.now(ET);today=now.date();d
 expected_cron='17 4,7,10,13,16,19 * * *' if now.utcoffset().total_seconds()==-4*3600 else '17 5,8,11,14,17,20 * * *'
 if os.environ.get('GITHUB_EVENT_NAME')=='schedule' and os.environ.get('SCHEDULE_CRON')!=expected_cron:raise SystemExit(0)
 def run(*args,stdout=None):subprocess.run(args,check=True,stdout=stdout)
+def score_previous_longshot_trial():
+    try:
+        run('node', 'pipeline/blob.mjs', 'pull-calibration', yesterday)
+        archives = sorted(Path('out/calibration').glob(f'{yesterday}_*.json'))
+        if not archives:
+            return
+        report = Path(f'out/calibration-results/{yesterday}.json')
+        run(sys.executable, 'research/score_calibration_trial.py', *map(str, archives),
+            '--db', 'bdl_nba.sqlite', '--output', str(report))
+        if report.exists():
+            run('node', 'pipeline/blob.mjs', 'push-private', str(report))
+            print(f'Private longshot trial results archived for {yesterday}')
+    except subprocess.CalledProcessError as error:
+        print(f'::warning::Longshot trial scoring for {yesterday} failed (exit {error.returncode})')
+
 run('node','pipeline/blob.mjs','pull')
 if not Path('bdl_nba.sqlite').exists():raise SystemExit('Seed private Blob with bdlbox_data.zip before first run')
 os.environ.update(BDL_DB='bdl_nba.sqlite',BDL_TIER='GOAT')
@@ -29,6 +44,7 @@ if sum(1 for _ in open('lines.csv'))<=1:
  run(sys.executable,'pipeline/grade.py','--date',yesterday)
  run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl')
  if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs','push-public','publish/results/history.json')
+ score_previous_longshot_trial()
  raise SystemExit(0)
 run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--calibration-trial')
 run('node','pipeline/blob.mjs','pull-slate',date)
@@ -44,3 +60,5 @@ if Path('publish/results/history.json').exists():run('node','pipeline/blob.mjs',
 
 Path('publish/slates/latest.json').write_text(json.dumps({'date':date}))
 run('node','pipeline/blob.mjs','push-public','publish/slates/latest.json')
+
+score_previous_longshot_trial()
