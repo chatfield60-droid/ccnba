@@ -70,7 +70,7 @@ def preserve_pregame_spreads(predictions, prior_path, game_db, date, game_ids):
             if (row["game_id"], row["line"]) in locked:
                 continue
             if row["tier"] == "suggested":
-                row = dict(row, tier="lean", reason="Pregame recommendation window closed")
+                row = dict(row, tier="pass", reason="Pregame recommendation window closed")
         current.append(row)
     return [*locked.values(), *current]
 
@@ -91,7 +91,7 @@ def main():
         chance=numeric(r.get('p_display'))
         if r.get("tier") == "suggested":
             if r.get("stat") == "spread":
-                if not is_suggested_spread(r) or r.get("directional") != "True":
+                if not is_suggested_spread(r) or ev < .03 or r.get("directional") != "True":
                     raise ValueError("Invalid Suggested spread")
             elif (r.get("stat") in ("game_total", "team_total", "moneyline")
                   or not (ev >= .08 or ev >= .06 and chance is not None and chance >= .65)):
@@ -118,6 +118,6 @@ def main():
     snapshot_id=hashlib.sha256(predictions_json.encode()).hexdigest()
     (dest/'players.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in box],allow_nan=False))
     (dest/'games.json').write_text(json.dumps([{k:(numeric(v) if numeric(v) is not None else v) for k,v in r.items() if v!=''} for r in games],allow_nan=False))
-    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-role-grab-go-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in public) for t in ('suggested','lean','pass')}}))
+    (dest/'meta.json').write_text(json.dumps({'date':a.date,'run_time_et':datetime.datetime.now(ZoneInfo('America/New_York')).isoformat(),'model_version':'v2.2-lean-quality-v1','snapshot_id':snapshot_id,'odds_source':os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE'),'counts':{t:sum(r.get('tier')==t for r in public) for t in ('suggested','lean','pass')}}))
     print(dest)
 if __name__=='__main__':main()

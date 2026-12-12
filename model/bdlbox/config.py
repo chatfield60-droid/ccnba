@@ -88,7 +88,7 @@ class ModelConfig:
     # props (2026-10-20..11-10), per stat, shrunk toward the pooled 0.255 (600-line prior).
     # Out-of-sample warning: weights fit on October and applied to November lost (EV 0-15%: n=973,
     # ROI -5% +/-3.4%; 10-15% band: n=66, ROI -10% +/-13%). Refit every two weeks with `scorecard`.
-    # Team markets measured -0.73 +/-0.31: shown at the book price (w = 0), never suggested.
+    # Team markets measured -0.73 +/-0.31: priced from the no-vig market probability (w = 0).
     calib_enabled: bool = True
     # Set at the optimistic end of the measured range: measured + 1 standard error of the pooled
     # estimate (0.266 + 0.058), i.e. every measured weight x1.22. ~14 suggested plays/day vs ~6.
@@ -103,6 +103,8 @@ class ModelConfig:
     suggest_overs: bool = True
     suggested_markets: tuple = ("pts", "reb", "ast", "fg3m", "pr", "pa", "ra", "pra")
     recommendation_min_odds: int = -250  # favorites risk at most 2.5u to win 1u
+    lean_min_ev: float = 0.03
+    suggested_spread_min_ev: float = 0.03
     suggested_min_ev: float = 0.08     # suggested = calibrated EV 8-15% + every backup check
     suggested_high_prob_min_ev: float = 0.06
     suggested_high_prob_min_p: float = 0.65

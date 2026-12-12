@@ -14,9 +14,10 @@ from bdlbox.markets import _classify
 
 
 cfg = ModelConfig()
-base = dict(mkt="spread", ev=.012, ev_calibrated_raw=.012, odds=-110,
+base = dict(mkt="spread", ev=.032, ev_calibrated_raw=.032, odds=-110,
             directional=True, p_model_nv=.48, mkt_nv=.49, p_display=.49, pick="AWAY")
 assert _classify(dict(base), "test", [], [], cfg)["tier"] == "suggested"
+assert _classify(dict(base, ev=.005), "test", [], [], cfg)["tier"] == "pass"
 assert _classify(dict(base), "test", [], ["Game check"], cfg)["tier"] == "pass"
 assert _classify(dict(base, odds=-260), "test", [], [], cfg)["tier"] == "pass"
 assert _classify(dict(base, ev_calibrated_raw=.15), "test", [], [], cfg)["tier"] == "over_cap"
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory() as temp:
     offers = [dict(spread, odds=-108), dict(spread, line=2.5), dict(spread, game_id=2)]
     published = preserve_pregame_spreads(offers, old_path, db_path, day, {1, 2})
     assert [(r["game_id"], r["line"], r["odds"], r["tier"]) for r in published] == [
-        (1, 3.5, 105, "suggested"), (1, 2.5, 105, "lean"), (2, 3.5, 105, "suggested"),
+        (1, 3.5, 105, "suggested"), (1, 2.5, 105, "pass"), (2, 3.5, 105, "suggested"),
     ]
 
 history = [dict(spread, actual=-9, result="win")]

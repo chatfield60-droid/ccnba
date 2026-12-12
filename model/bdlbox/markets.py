@@ -350,11 +350,24 @@ def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
             "with at least 65% calibrated hit probability.")
         rest = out.suggest_ok.fillna(False).astype(bool) & ~out.index.isin(top)
         out.loc[rest, "reason"] = "eligible, outside per-player/stat selection limits"
+        trim_leans(out, cfg)
     tier = out["tier"] if "tier" in out else pd.Series(None, index=out.index)
     has = tier.isin(["suggested", "lean", "pass"])
     order = {"suggested": 0, "lean": 1, "pass": 2}
     shown = out[has].assign(_o=lambda x: x.tier.map(order)).sort_values(["_o", "ev"], ascending=[True, False]).drop(columns="_o")
     return shown, out[~has]          # not shown: no prediction possible, or over the 15% cap (tier over_cap)
+
+
+
+def trim_leans(rows, cfg):
+    """Keep meaningful edges and the top Lean for an unoccupied player/stat or team market."""
+    leans = rows[rows["tier"] == "lean"].sort_values("ev", ascending=False, kind="stable")
+    low = leans[leans["ev"] < cfg.lean_min_ev].index
+    rows.loc[low, ["tier", "reason"]] = ["pass", f"Below the {cfg.lean_min_ev:.0%} Lean EV floor"]
+    keys = ["game_id", "player_id", "stat"]
+    occupied = pd.concat([rows[rows["tier"] == "suggested"], leans.drop(low)], ignore_index=False)
+    duplicates = occupied[(occupied["tier"] == "lean") & occupied.duplicated(keys)].index
+    rows.loc[duplicates, ["tier", "reason"]] = ["pass", "Stronger line for the same player and stat or team market"]
 
 
 def _classify(r, text, fails, game_fail, cfg):
@@ -381,6 +394,9 @@ def _classify(r, text, fails, game_fail, cfg):
     if why_not:
         return dict(r, tier="pass", suggest_ok=False, reason="; ".join(why_not))
     if r.get("mkt") == "spread":
+        if ev < cfg.suggested_spread_min_ev:
+            return dict(r, tier="pass", suggest_ok=False,
+                        reason=f"Below the {cfg.suggested_spread_min_ev:.0%} Suggested spread EV floor")
         return dict(r, tier="suggested", suggest_ok=False, reason="")
     elig = list(fails)
     pm_side = r["p_model_nv"] if r["pick"] in ("OVER", "YES", "HOME") else 1 - r["p_model_nv"]

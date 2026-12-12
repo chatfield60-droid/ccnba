@@ -27,10 +27,11 @@ function comparisonRows(markets:Prediction[]){
   return selected.flatMap(row=>{
    const sides=['moneyline','spread'].includes(stat)?['AWAY','HOME']:['OVER','UNDER'];
    return sides.map(pick=>{
+    const modelProbability=row.p_hit==null||!row.direction?undefined:row.direction===pick?row.p_hit:1-row.p_hit;
     const quote=row.market_sides?.[pick];
-    if(quote)return {...row,...quote,pick,tier:row.pick===pick?row.tier:'pass'};
-    if(row.pick===pick)return row;
-    return {...row,pick,tier:'pass',odds:undefined,fair:undefined,p_display:undefined,ev:undefined,book:undefined};
+    if(quote)return {...row,...quote,pick,modelProbability,tier:row.pick===pick?row.tier:'pass'};
+    if(row.pick===pick)return {...row,modelProbability};
+    return {...row,pick,modelProbability,tier:'pass',odds:undefined,fair:undefined,p_display:undefined,ev:undefined,book:undefined};
    });
   });
  });
@@ -69,13 +70,19 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
  return <>
   <section className="page-heading"><div><span className="eyebrow">NBA / {board.date}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p></div><a className="primary-link" href="/props">Explore player props</a></section>
   <section className="site-panel edge-panel" aria-labelledby="dashboard-suggested-heading">
-   <div className="panel-heading"><h2 id="dashboard-suggested-heading">Today's Suggested props</h2><a className="quiet-link" href="/props">Player props</a></div>
-   {suggestedProps.length?<div className="watchlist">{suggestedProps.map(r=><a className="watch-row"
-    href={`/props?fixture=${r.game_id}&view=board&player=${r.player_id}#player-${r.player_id}`}
-    key={`${r.game_id}-${r.player_id}-${r.stat}-${r.line}-${r.pick}`}>
-    <span><strong>{r.player}</strong><small>{selectionLabel(r.pick,r.line,r.stat)} · {r.game}</small></span>
-    <span><strong>{price(r.odds)}</strong><small>{r.book} · {pct(r.ev)} EV</small></span>
-   </a>)}</div>:<p className="market-note">{current?'No open Suggested player props.':'Today’s slate is awaiting publication.'}</p>}
+   <div className="panel-heading"><h2 id="dashboard-suggested-heading">Today's Suggested picks</h2><a className="quiet-link" href="/props">Player props</a></div>
+   {suggestedProps.length+spreads.length>0?<div className="watchlist">
+    {[...suggestedProps,...spreads].sort((a,b)=>b.ev-a.ev).map(r=>{
+     const spread=r.stat==='spread';
+     const playerHref=`/props?fixture=${r.game_id}&view=board&player=${r.player_id}#player-${r.player_id}`;
+     return <a className="watch-row" href={spread?`/?fixture=${r.game_id}`:playerHref}
+      key={`${r.game_id}-${r.player_id}-${r.stat}-${r.line}-${r.pick}`}>
+      <span><strong>{spread?spreadLabel(r.pick,Number(r.line),r.game):r.player}</strong>
+       <small>{spread?'Spread':selectionLabel(r.pick,r.line,r.stat)} · {r.game}</small></span>
+      <span><strong>{price(r.odds)}</strong><small>{r.book} · {pct(r.ev)} EV</small></span>
+     </a>;
+    })}
+   </div>:<p className="market-note">{current?'No open Suggested picks.':'Today’s slate is awaiting publication.'}</p>}
   </section>
   {recap?.date?<section className="site-panel dashboard-recap" aria-labelledby="dashboard-recap-heading">
    <div className="panel-heading"><div><h2 id="dashboard-recap-heading">Latest NBA results</h2><time className="muted small" dateTime={recap.date}>{new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(`${recap.date}T00:00:00Z`))}</time></div><a className="quiet-link" href={`/results?date=${recap.date}&tier=suggested#graded-picks`}>Full results</a></div>
@@ -89,11 +96,10 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
    <div className="panel-heading"><h2 id="dashboard-ytd-heading">{recap.yearToDate.year} year-to-date results</h2><a className="quiet-link" href="/results">Results history</a></div>
    <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.yearToDate.suggested}/><RecapTotals title="Leans" totals={recap.yearToDate.leans}/></div>
   </section>:null}
-  {spreads.length>0?<section className="site-panel edge-panel"><div className="panel-heading"><h2>Suggested spreads</h2></div><div className="watchlist">{spreads.map(r=><a className="watch-row" href={`/?fixture=${r.game_id}`} key={`${r.game_id}-${r.line}-${r.pick}`}><span><strong>{spreadLabel(r.pick,Number(r.line),r.game)}</strong><small>{r.game}</small></span><span><strong>{price(r.odds)}</strong><small>{r.book} · {pct(r.ev)} EV</small></span></a>)}</div></section>:null}
   <section className="matchup-browser"><div className="sectionhead"><h2>Choose a matchup</h2><span className="muted small">{fixtures.length} games</span></div><FixturePicker fixtures={fixtures} selected={String(game?.game_id||'')}/></section>
   {game?<>
    <MatchupBanner game={game} score={score}/>
-   <div className="matchup-columns"><section className="site-panel market-panel"><div className="panel-heading"><div><span className="eyebrow">FAIR PRICES</span><h2>Model vs market</h2></div><a className="quiet-link" href={`/props?fixture=${game.game_id}`}>Player props</a></div>{table.length?<div className="market-table-wrap"><table className="market-table"><thead><tr><th>Outcome</th><th>Probability</th><th>Fair</th><th>Best market</th><th>Decision / EV</th></tr></thead><tbody>{table.map((r,i)=><tr key={`${r.stat}-${r.line}-${r.pick}-${i}`} className={(r.ev??0)>0?'market-positive':''}><td data-label="Outcome"><strong>{marketName(r,home,away)}</strong></td><td data-label="Probability">{pct(r.p_display)}</td><td data-label="Fair" className="fair-cell">{price(r.fair)}</td><td data-label="Best market"><strong>{price(r.odds)}</strong><small>{r.book||(r.odds==null?'Quote unavailable':'No book listed')}</small></td><td data-label="Decision / EV"><strong>{pct(r.ev)}</strong><small>{r.tier==='suggested'?'SUGGESTED':(r.ev??0)>0?'PRICE EDGE':r.ev==null?'UNAVAILABLE':'NO EDGE'}</small></td></tr>)}</tbody></table></div>:<div className="empty">{current?'No open game prices are available for this fixture.':'This archived slate has no open prices.'}</div>}<p className="market-note">Suggested spreads qualify under the spread rules. DraftKings closing lines are tracked in Results.</p></section>
+   <div className="matchup-columns"><section className="site-panel market-panel"><div className="panel-heading"><div><span className="eyebrow">FAIR PRICES</span><h2>Model vs market</h2></div><a className="quiet-link" href={`/props?fixture=${game.game_id}`}>Player props</a></div>{table.length?<div className="market-table-wrap"><table className="market-table"><thead><tr><th>Outcome</th><th>Simulated chance</th><th>Market-based chance</th><th>Best market</th><th>Decision / EV</th></tr></thead><tbody>{table.map((r,i)=><tr key={`${r.stat}-${r.line}-${r.pick}-${i}`} className={(r.ev??0)>0?'market-positive':''}><td data-label="Outcome"><strong>{marketName(r,home,away)}</strong></td><td data-label="Simulated chance">{pct(r.modelProbability)}</td><td data-label="Market-based chance" className="fair-cell"><strong>{pct(r.p_display)}</strong><small>{price(r.fair)} fair</small></td><td data-label="Best market"><strong>{price(r.odds)}</strong><small>{r.book||(r.odds==null?'Quote unavailable':'No book listed')}</small></td><td data-label="Decision / EV"><strong>{pct(r.ev)}</strong><small>{r.tier==='suggested'?'SUGGESTED':(r.ev??0)>0?'PRICE EDGE':r.ev==null?'UNAVAILABLE':'NO EDGE'}</small></td></tr>)}</tbody></table></div>:<div className="empty">{current?'No open game prices are available for this fixture.':'This archived slate has no open prices.'}</div>}<p className="market-note">Team-market EV uses the no-vig market probability. Simulated chance comes from the score model and excludes pushes. Suggested spreads require at least 3% EV.</p></section>
    <aside className="site-panel outlook-panel"><div className="panel-heading"><div><span className="eyebrow">GAME OUTLOOK</span><h2>At a glance</h2></div></div><dl className="outlook-list"><div><dt>{teamName(home)} win chance</dt><dd>{pct(game.home_win_prob)}</dd></div><div><dt>Projected home margin</dt><dd>{number(game.home_margin)}</dd></div><div><dt>Projected pace</dt><dd>{number(Number(game.proj_pace))}</dd></div><div><dt>Simulated total standard deviation</dt><dd>{game.total_sd==null?"–":`${number(Number(game.total_sd))} pts`}</dd></div></dl>{game.total_sd!=null?<p className="market-note">This measures how widely combined scores vary across simulations. It describes game-to-game scoring variation around the projected total.</p>:null}{score?.status==='final'?<div className="final-callout">Final score: {teamName(away)} {score.away_score}, {teamName(home)} {score.home_score}</div>:null}</aside></div>
    <section className="site-panel leaders-panel"><div className="panel-heading"><div><span className="eyebrow">PROJECTED BOX SCORE</span><h2>Player outlook</h2></div><a className="quiet-link" href={`/props?fixture=${game.game_id}&view=board`}>Full player board</a></div>{players.length?<div className="leader-grid">{players.map(p=><a href={`/player/${p.player_id}`} className="leader" key={p.player_id}><strong>{String(p.name||p.player||'Player')}</strong><span>{number(Number(p.pts))} PTS · {number(Number(p.reb))} REB · {number(Number(p.ast))} AST</span></a>)}</div>:<div className="empty">Player projections are not available for this fixture.</div>}</section>
   </>:<div className="empty">No matchup projection has been published for this slate.</div>}
