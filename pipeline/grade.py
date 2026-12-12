@@ -97,7 +97,7 @@ def grade_day(db, history, day, sync_missing_boxes=False):
     boxes = {(r["game_id"], r["player_id"]): r for r in db.execute(
         "SELECT * FROM player_stats WHERE date=?", (day,)
     )}
-    selected_games = {p["game_id"] for p in picks}
+    selected_games = {int(p["game_id"]) for p in picks}
     available = {gid for gid, _ in boxes}
     if sync_missing_boxes:
         boxes.update(missing_final_boxes(games, selected_games, available))
