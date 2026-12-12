@@ -2,6 +2,9 @@
 import json
 import logging
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
 from datetime import date, timedelta
 
 import numpy as np
@@ -51,13 +54,19 @@ def _games_on(store, d):
         WHERE g.date=? AND g.postponed=0 AND g.postseason=0""", (d,))
 
 
-def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_path=None, n_sims=None, seed=7, calibration_trial=False):
+def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_path=None, n_sims=None, seed=7, calibration_trial=False, grab_go_roles=None):
     games = _games_on(store, d)
     if games.empty:
         raise SystemExit(f"No games on {d} in the local DB. Run sync for that season first.")
     season = int(games.season.iloc[0])
     prep = load_prep(store)
     state = build_state(prep, d, season, cfg)
+    if grab_go_roles:
+        state.grab_go_roles = grab_go_roles
+        prior_teams = prep.teams[(prep.teams["season"] == season) & (prep.teams["date"] < state.as_of)]
+        state.team_3pa_pg = prior_teams.groupby("team_id")["fg3a"].mean().to_dict()
+        prior_players = prep.players[(prep.players["season"] == season) & (prep.players["date"] < state.as_of)]
+        state.player_rpg = prior_players.groupby("player_id")["reb"].mean().to_dict()
     q1 = store.df("SELECT * FROM player_stats_q1")
     q1p = q1_profile(q1, prep.players, d, cfg)
     if len(q1p):
@@ -127,6 +136,23 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
         shown, missing = price_slate(sims, team_sims, ctx, lines, cfg)
         if calibration_trial:
             from dataclasses import replace
+            from datetime import datetime
+            from .grab_go import load_roles
+
+            if d == datetime.now(ZoneInfo("America/New_York")).date().isoformat():
+                try:
+                    roles = load_roles(BDLClient(Settings()), season)
+                except (ValueError, RuntimeError, OSError, KeyError) as error:
+                    log.warning("Grab & Go role trial skipped: %s", error)
+                else:
+                    with TemporaryDirectory() as trial_dir:
+                        trial = project_date(store, d, cfg, trial_dir, lines_path, n_sims, seed,
+                                             grab_go_roles=roles)
+                    trial["props"].reindex(columns=["game_id", "player_id", "stat", "line", "pick", "book",
+                                                    "odds", "p_display", "ev", "tier", "model_mean", "backup"]).to_csv(
+                        Path(out_dir, f"trial_grab_go_roles_{d}.csv"), index=False)
+                    log.info("Grab & Go role trial priced with %s BallDontLie profiles", len(roles))
+
 
             measured = {stat: weight / 1.22 for stat, weight in cfg.calib_w_market.items()}
             candidates = {
@@ -160,7 +186,7 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
 
 
 def _load_minutes_model(cfg):
-    import os, pickle
+    import pickle
     if not cfg.minutes_model_path or not os.path.exists(cfg.minutes_model_path):
         return None
     return pickle.load(open(cfg.minutes_model_path, "rb"))
@@ -253,7 +279,12 @@ def _player_ctx(pid, row, hist, state, sim, tid, oid, opp_abbr, usage, out_min, 
     from .project import grab_and_go_rel
     gng_rel = grab_and_go_rel(state, oid)
     gng_mult = 1 + state_cfg_slope(pl.pos) * gng_rel
-    return dict(gng_rel=gng_rel, gng_mult=gng_mult,
+    info = sim["info_home"] if pid in sim["home"][0].index else sim["info_away"]
+    role_boost = info.get("role_boosts", {}).get(pid)
+    if role_boost is not None:
+        gng_mult = 1.
+    return dict(gng_rel=gng_rel, gng_mult=gng_mult, role_boost=role_boost,
+                opponent_3pa=info.get("opponent_3pa"),
                 proj=proj, l10=l10, season=sea, prev=prev, n_l10=int(hist["n_l10"].get(pid, 0)),
                 gp_season=int(pl.gp_season), gp_total=int(pl.gp_total),
                 min_proj=min_proj, min_l10=l10.get("min", np.nan),

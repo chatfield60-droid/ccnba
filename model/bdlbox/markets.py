@@ -234,6 +234,15 @@ def backup_for(pid, skey, pick, line, ctx, mkt_p=None):
     if "reb" in comps and abs(p.get("gng_mult", 1) - 1) >= 0.005:
         lines_txt.append(f"Grab & Go: {p['opp_abbr']} takes {p['gng_rel']:+.0%} threes vs league, "
                          f"rebounds x{p['gng_mult']:.3f}.")
+    if p.get("role_boost"):
+        reb, ast = p["role_boost"]
+        boosts = [f"{label} x{mult:.3f}" for label, stat, mult in
+                  (("rebounds", "reb", reb), ("assists", "ast", ast)) if stat in comps and mult > 1]
+        if boosts:
+            volume = p["opponent_3pa"]
+            label = "Grab & Go" if volume >= 36 else "Interior"
+            lines_txt.append(f"{label}: {p['opp_abbr']} takes {volume:.1f} threes per game, "
+                             + ", ".join(boosts) + ".")
     if p["flags"]:
         lines_txt.append(f"Flags: {p['flags']}.")
 

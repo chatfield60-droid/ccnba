@@ -115,6 +115,26 @@ def _grab_and_go(state, opp, P, cfg):
     return 1 + slope * rel
 
 
+
+def _role_matchup_multipliers(state, opponent, players, defense):
+    from .grab_go import matchup_boosts
+
+    volume = state.team_3pa_pg.get(opponent, np.nan)
+    multipliers = np.array([
+        matchup_boosts(state.grab_go_roles.get(pid), volume, state.player_rpg.get(pid, 0.))
+        for pid in players.index
+    ]).reshape(-1, 3)
+    reb, oreb, ast = multipliers.T
+    base_off = players["r_oreb"].to_numpy() * defense["oreb"]
+    base_def = players["r_dreb"].to_numpy() * defense["dreb"]
+    # Redistribute the Interior bonus across rebound types while preserving total REB.
+    dreb = reb.copy()
+    np.divide((base_off + base_def) * reb - base_off * oreb, base_def,
+              out=dreb, where=base_def > 0)
+    oreb = np.where((base_def <= 0) | (dreb < 0), reb, oreb)
+    dreb = np.where(dreb < 0, reb, dreb)
+    return {"oreb": oreb, "dreb": dreb, "ast": ast}, reb, volume
+
 def _sim_side(state, roster, team, opp, is_home, pace, cfg, rng):
     n = len(pace)
     P = state.players.loc[roster.player_id.to_numpy()]
@@ -136,9 +156,14 @@ def _sim_side(state, roster, team, opp, is_home, pace, cfg, rng):
     trate = state.team_rate.loc[team] if team in state.team_rate.index else None
     out = {"min": m}
     info = {"usage_scale": {}}
+    role_multipliers = {}
+    if state.grab_go_roles:
+        role_multipliers, reb, volume = _role_matchup_multipliers(state, opp, P, dfac)
+        info["role_boosts"] = dict(zip(P.index, zip(reb, role_multipliers["ast"])))
+        info["opponent_3pa"] = volume
     for s in COUNT_STATS:
         lam = P[f"r_{s}"].to_numpy() * on * dfac[s] * role
-        if s in ("oreb", "dreb") and cfg.grab_and_go:
+        if s in ("oreb", "dreb") and cfg.grab_and_go and not state.grab_go_roles:
             lam = lam * _grab_and_go(state, opp, P, cfg)[None, :]
         if s in VOLUME:
             lam = lam * form
@@ -148,6 +173,8 @@ def _sim_side(state, roster, team, opp, is_home, pace, cfg, rng):
             scale = np.where(tot > 0, target / np.maximum(tot, 1e-9), 1.0)
             lam = lam * scale[:, None] ** cfg.recon_alpha
             info["usage_scale"][s] = float(np.mean(scale ** cfg.recon_alpha))
+        if s in role_multipliers:
+            lam = lam * role_multipliers[s][None, :]
         out[s] = rng.poisson(np.maximum(lam, 0))
 
     dp = state.def_pct.loc[opp] if opp in state.def_pct.index else pd.Series({"fg2": 1.0, "fg3": 1.0})

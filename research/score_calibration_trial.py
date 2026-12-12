@@ -95,6 +95,45 @@ def evaluate_longshot_rows(rows, boxes):
                 selected_roi=profit / settled if settled else None)
 
 
+
+def evaluate_grab_go(baseline, trial, boxes):
+    """Compare the same pregame quotes, one per affected player-game and stat."""
+    def key(row):
+        return tuple(row[k] for k in ("game_id", "player_id", "stat", "line", "pick", "odds", "book"))
+
+    candidates = {key(r): r for r in trial
+                  if r["stat"] in ("rebounds", "assists") and "Grab & Go:" in r["backup"]}
+    selected = {}
+    for row in baseline:
+        key_row = key(row)
+        if key_row in candidates:
+            group = key_row[:3]
+            if group not in selected or float(row["ev"]) > float(selected[group]["ev"]):
+                selected[group] = row
+    output = {}
+    for (gid, pid, stat), row in selected.items():
+        box = boxes.get((int(float(gid)), int(float(pid))))
+        if box is None or not float(box["min"] or 0):
+            continue
+        actual = float(box[STATS[stat]] or 0)
+        result = settle_player(actual, float(row["line"]), row["pick"])
+        bucket = output.setdefault(stat, {"player_games": 0, "graded_quotes": 0,
+                                           "baseline_mae": 0., "trial_mae": 0.,
+                                           "baseline_brier": 0., "trial_brier": 0.})
+        bucket["player_games"] += 1
+        if result in ("win", "loss"):
+            bucket["graded_quotes"] += 1
+        for label, prediction in (("baseline", row), ("trial", candidates[key(row)])):
+            bucket[f"{label}_mae"] += abs(float(prediction["model_mean"]) - actual)
+            if result in ("win", "loss"):
+                bucket[f"{label}_brier"] += (float(prediction["p_display"]) - (result == "win")) ** 2
+    for bucket in output.values():
+        for label in ("baseline", "trial"):
+            bucket[f"{label}_mae"] /= bucket["player_games"]
+            n = bucket["graded_quotes"]
+            bucket[f"{label}_brier"] = bucket[f"{label}_brier"] / n if n else None
+    return output
+
 def score_slate(paths, db_path, output):
     versions = [json.loads(path.read_text()) for path in paths]
     versions = [v for v in versions if "longshot_market_blend" in v.get("calibration_trials", {})]
@@ -120,6 +159,7 @@ def score_slate(paths, db_path, output):
         published = datetime.fromisoformat(version["created_at_utc"].replace("Z", "+00:00"))
         baseline = list(csv.DictReader(io.StringIO(version["predictions_csv"])))
         candidate = list(csv.DictReader(io.StringIO(version["calibration_trials"]["longshot_market_blend"])))
+        role_trial = list(csv.DictReader(io.StringIO(version["calibration_trials"].get("grab_go_roles", ""))))
         present = {int(float(row["game_id"])) for row in baseline}
         for game in games:
             gid = game["game_id"]
@@ -129,6 +169,7 @@ def score_slate(paths, db_path, output):
             if tip.tzinfo is not None and published < tip:
                 by_game[gid] = version["public_snapshot_id"], {
                     "baseline": [r for r in baseline if int(float(r["game_id"])) == gid],
+                    "grab_go_roles": [r for r in role_trial if int(float(r["game_id"])) == gid],
                     "longshot_market_blend": [r for r in candidate if int(float(r["game_id"])) == gid],
                 }
     if set(by_game) - {gid for gid, _ in boxes}:
@@ -144,6 +185,10 @@ def score_slate(paths, db_path, output):
             for name in ("baseline", "longshot_market_blend")
         },
     }
+    summary["grab_go_roles"] = evaluate_grab_go(
+        (r for _, variants in by_game.values() for r in variants["baseline"]),
+        (r for _, variants in by_game.values() for r in variants["grab_go_roles"]), boxes,
+    )
     result = json.dumps(summary, indent=2, allow_nan=False)
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)

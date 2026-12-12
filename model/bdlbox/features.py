@@ -5,7 +5,7 @@ Everything is derived from /v1/stats player rows:
   * possessions = FGA - OREB + TOV + 0.44*FTA, averaged across both teams
   * pace = possessions per 48, using summed player minutes / 5 for game length (catches OT)
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -73,6 +73,9 @@ class ModelState:
     def_factor: pd.DataFrame       # defending team x stat (multiplier on opponent rate)
     def_pct: pd.DataFrame          # defending team x {fg2,fg3}
     players: pd.DataFrame          # player_id -> rates, pcts, minutes, metadata
+    grab_go_roles: dict = field(default_factory=dict)
+    team_3pa_pg: dict = field(default_factory=dict)
+    player_rpg: dict = field(default_factory=dict)
 
 
 def build_state(prep: Prepared, as_of, season: int, cfg: ModelConfig) -> ModelState:
