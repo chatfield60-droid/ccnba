@@ -66,7 +66,29 @@ def identity(row):
             row["pick"], row["odds"], row.get("snapshot_id"))
 
 
-def grade_day(db, history, day):
+def missing_final_boxes(games, selected_games, available):
+    ids = sorted(gid for gid in selected_games - available
+                 if not games[gid]["postponed"]
+                 and (games[gid]["status"] or "").lower().startswith("final"))
+    if not ids:
+        return {}
+    from bdlbox.client import BDLClient
+    from bdlbox.config import Settings
+    from bdlbox.store import flatten_stat
+
+    client = BDLClient(Settings())
+    boxes = {}
+    for offset in range(0, len(ids), 20):
+        batch = set(ids[offset:offset + 20])
+        for raw in client.paginate("/v1/stats", {"game_ids[]": sorted(batch)}):
+            box = flatten_stat(raw)
+            if box["game_id"] in batch:
+                boxes[box["game_id"], box["player_id"]] = box
+    print(f"Collected final player box scores for {len({gid for gid, _ in boxes})}/{len(ids)} missing games")
+    return boxes
+
+
+def grade_day(db, history, day, sync_missing_boxes=False):
     games = {r["game_id"]: r for r in db.execute("SELECT * FROM games WHERE date=?", (day,))}
     picks = pregame_predictions(day, games)
     if not picks:
@@ -75,9 +97,12 @@ def grade_day(db, history, day):
     boxes = {(r["game_id"], r["player_id"]): r for r in db.execute(
         "SELECT * FROM player_stats WHERE date=?", (day,)
     )}
-    available = {gid for gid, _ in boxes}
-    previous = {identity(r): r for r in history if r["date"] == day and r.get("close_line") is not None}
     selected_games = {p["game_id"] for p in picks}
+    available = {gid for gid, _ in boxes}
+    if sync_missing_boxes:
+        boxes.update(missing_final_boxes(games, selected_games, available))
+        available = {gid for gid, _ in boxes}
+    previous = {identity(r): r for r in history if r["date"] == day and r.get("close_line") is not None}
     results = [r for r in history if r["date"] != day
                or (r.get("posted_at") and r.get("game_id") not in selected_games)]
     fresh, seen = [], set()
@@ -112,12 +137,13 @@ def grade_day(db, history, day):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True)
+    parser.add_argument("--sync-missing-boxes", action="store_true")
     args = parser.parse_args()
     dest = Path("publish/results/history.json")
     history = json.loads(dest.read_text()) if dest.exists() else []
     with sqlite3.connect("bdl_nba.sqlite") as db:
         db.row_factory = sqlite3.Row
-        history = grade_day(db, history, args.date)
+        history = grade_day(db, history, args.date, sync_missing_boxes=args.sync_missing_boxes)
     attach_spread_closes(history, args.date)
     if history:
         dest.parent.mkdir(parents=True, exist_ok=True)

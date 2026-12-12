@@ -53,6 +53,7 @@ def main(argv=None):
     p.add_argument("--sims", type=int, default=None)
     p.add_argument("--lines", help="optional CSV: player,stat,line[,over_odds,under_odds]")
     p.add_argument("--out", default="out")
+    p.add_argument("--role-grab-go", action="store_true", help="use current-season Grab & Go and Interior roles for the live slate")
     p.add_argument("--calibration-trial", action="store_true", help="price private calibration candidates on the same simulations")
     b = sub.add_parser("backtest", help="walk-forward backtest over a completed season")
     b.add_argument("--season", type=int, required=True)
@@ -90,7 +91,22 @@ def main(argv=None):
             if a.date:
                 print("projected lineups", extra.sync_projected(client, store, list(g[g.date == a.date].game_id)))
     elif a.cmd == "project":
-        r = project_date(store, a.date, cfg, a.out, a.lines, a.sims, calibration_trial=a.calibration_trial)
+        roles = None
+        if a.role_grab_go:
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+            from .grab_go import load_roles
+
+            if a.date != datetime.now(ZoneInfo("America/New_York")).date().isoformat():
+                ap.error("--role-grab-go uses live season averages and requires today's Eastern date")
+            game = store.con.execute("SELECT season FROM games WHERE date=? AND postponed=0 LIMIT 1",
+                                     (a.date,)).fetchone()
+            if game is None:
+                ap.error(f"No games found for {a.date}")
+            roles = load_roles(BDLClient(settings), game[0])
+            logging.getLogger("bdlbox").info("Production Grab & Go loaded %s BallDontLie profiles", len(roles))
+        r = project_date(store, a.date, cfg, a.out, a.lines, a.sims,
+                         calibration_trial=a.calibration_trial, grab_go_roles=roles)
         with pd.option_context("display.width", 200, "display.max_columns", 20):
             print(r["teams"].to_string(index=False))
         if "health" in r:

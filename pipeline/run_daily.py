@@ -22,7 +22,7 @@ def publish_recent_grades():
         run('node', 'pipeline/blob.mjs', 'pull-slate', day)
         run('node', 'pipeline/blob.mjs', 'pull-meta', day)
         run('node', 'pipeline/blob.mjs', 'pull-calibration', day)
-        run(sys.executable, 'pipeline/grade.py', '--date', day)
+        run(sys.executable, 'pipeline/grade.py', '--date', day, '--sync-missing-boxes')
     if result_file.exists():
         summary_file = write_summary(result_file)
         run('node', 'pipeline/blob.mjs', 'push-public', str(result_file), str(summary_file))
@@ -65,7 +65,7 @@ if sum(1 for _ in open('lines.csv'))<=1:
  run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl')
  score_previous_longshot_trial()
  raise SystemExit(0)
-run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--calibration-trial')
+run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--role-grab-go','--calibration-trial')
 run('node','pipeline/blob.mjs','pull-slate',date)
 run(sys.executable,'pipeline/publish.py','--date',date,'--game-db','bdl_nba.sqlite')
 run('node','pipeline/blob.mjs','push-public',*[str(x) for x in (Path('publish/slates')/date).glob('*.json')])

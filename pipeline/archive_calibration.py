@@ -22,7 +22,7 @@ def archive(date,out='out',lines='lines.csv'):
         payload['published_at_utc'] = payload['created_at_utc']
     payload['calibration_trials'] = {
         name: Path(out, f'trial_{name}_{date}.csv').read_text()
-        for name in ('remove_uplift', 'rebounds_only', 'longshot_market_blend', 'grab_go_roles')
+        for name in ('remove_uplift', 'rebounds_only', 'longshot_market_blend')
         if Path(out, f'trial_{name}_{date}.csv').exists()
     }
     # Content-addressed forecasts/prices preserve every distinct refresh, without overwriting old picks.

@@ -2,9 +2,6 @@
 import json
 import logging
 import os
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from zoneinfo import ZoneInfo
 from datetime import date, timedelta
 
 import numpy as np
@@ -136,24 +133,6 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
         shown, missing = price_slate(sims, team_sims, ctx, lines, cfg)
         if calibration_trial:
             from dataclasses import replace
-            from datetime import datetime
-            from .grab_go import load_roles
-
-            if d == datetime.now(ZoneInfo("America/New_York")).date().isoformat():
-                try:
-                    roles = load_roles(BDLClient(Settings()), season)
-                except (ValueError, RuntimeError, OSError, KeyError) as error:
-                    log.warning("Grab & Go role trial skipped: %s", error)
-                else:
-                    with TemporaryDirectory() as trial_dir:
-                        trial = project_date(store, d, cfg, trial_dir, lines_path, n_sims, seed,
-                                             grab_go_roles=roles)
-                    trial["props"].reindex(columns=["game_id", "player_id", "stat", "line", "pick", "book",
-                                                    "odds", "p_display", "ev", "tier", "model_mean", "backup"]).to_csv(
-                        Path(out_dir, f"trial_grab_go_roles_{d}.csv"), index=False)
-                    log.info("Grab & Go role trial priced with %s BallDontLie profiles", len(roles))
-
-
             measured = {stat: weight / 1.22 for stat, weight in cfg.calib_w_market.items()}
             candidates = {
                 # Fit on pre-tip +400 to +599 milestones through Dec. 8, 2026.
