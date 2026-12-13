@@ -3,8 +3,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from results_summary import write_summary
 ET=ZoneInfo('America/New_York');now=datetime.datetime.now(ET);today=now.date();date=today.isoformat();yesterday=(today-datetime.timedelta(days=1)).isoformat()
-expected_cron='17 4,7,10,13,16,19 * * *' if now.utcoffset().total_seconds()==-4*3600 else '17 5,8,11,14,17,20 * * *'
-if os.environ.get('GITHUB_EVENT_NAME')=='schedule' and os.environ.get('SCHEDULE_CRON')!=expected_cron:raise SystemExit(0)
+print(f'Slate publication for {date} Eastern. Grading through {yesterday}.', flush=True)
 def run(*args,stdout=None):subprocess.run(args,check=True,stdout=stdout)
 def publish_recent_grades():
     run('node', 'pipeline/blob.mjs', 'pull-history')

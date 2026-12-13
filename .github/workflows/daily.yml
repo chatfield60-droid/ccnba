@@ -8,9 +8,15 @@ on:
       - "pipeline/**"
       - ".github/workflows/daily.yml"
   schedule:
-    # 00:17, 03:17, 06:17, 09:17, 12:17, and 15:17 Eastern.
-    - cron: '17 4,7,10,13,16,19 * * *'
-    - cron: '17 5,8,11,14,17,20 * * *'
+    # Morning publication and retries, plus afternoon price refreshes.
+    - cron: '17 5,9,12,15 * * *'
+      timezone: 'America/New_York'
+    - cron: '37 6 * * *'
+      timezone: 'America/New_York'
+    - cron: '47 7 * * *'
+      timezone: 'America/New_York'
+    - cron: '27 8 * * *'
+      timezone: 'America/New_York'
 permissions:
   contents: read
 concurrency:
@@ -32,7 +38,6 @@ jobs:
       - run: python pipeline/run_daily.py
         env:
           PYTHONPATH: model
-          SCHEDULE_CRON: ${{ github.event.schedule }}
           NBA_ODDS_SOURCE: ${{ vars.NBA_ODDS_SOURCE || 'BALLDONTLIE' }}
           BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
           BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
