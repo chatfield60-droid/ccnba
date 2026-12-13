@@ -12,6 +12,7 @@ from .config import ModelConfig, Settings
 from .features import build_state, prepare, q1_profile
 from .markets import price_slate, slate_health
 from .project import build_roster, simulate_game, summarize
+from .rotation import learn_replacements
 from .store import Store
 
 log = logging.getLogger("bdlbox")
@@ -85,6 +86,7 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
     tnames = store.df("SELECT team_id, abbr, full_name FROM teams").set_index("team_id")
     players, teams, sims, team_sims, ctx_players = [], [], {}, {}, {}
     hist = _history(prep, q1, d, season)
+    rotation_history = prep.players[(prep.players.date < state.as_of) & (prep.players.season == season)]
     for _, g in games.iterrows():
         meta = dict(game_id=int(g.game_id), date=d, home_team_id=int(g.home_team_id),
                     away_team_id=int(g.visitor_team_id), home_abbr=g.home_abbr, away_abbr=g.away_abbr)
@@ -93,6 +95,8 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
         gaps += hg + ag
         if mm is not None:
             gaps += _apply_minutes_model(mm, store, state, meta, hr, ar, d, season)
+        for tid, roster in ((meta["home_team_id"], hr), (meta["away_team_id"], ar)):
+            state.replacements[tid] = learn_replacements(rotation_history, tid, roster)
         sim = simulate_game(state, meta["home_team_id"], meta["away_team_id"], hr, ar, cfg, n_sims, seed)
         rows, team, tpts = summarize(sim, meta, cfg.game_total_sd_scale)
         players += rows
@@ -118,6 +122,9 @@ def project_date(store: Store, d: str, cfg: ModelConfig, out_dir="out", lines_pa
                 ctx_players[pid] = _player_ctx(pid, rows_by_pid[pid], hist, state, sim, tid, oid,
                                                str(g.away_abbr if side == "home" else g.home_abbr),
                                                usage, out_min, out_txt)
+    log.info("Learned rotation changes for %s teams (%s absent or uncertain regulars)",
+             sum(bool(effects) for effects in state.replacements.values()),
+             sum(len(effects) for effects in state.replacements.values()))
     os.makedirs(out_dir, exist_ok=True)
     pdf, tdf = pd.DataFrame(players), pd.DataFrame(teams)
     pdf.to_csv(f"{out_dir}/box_{d}.csv", index=False)
@@ -181,25 +188,30 @@ def _apply_minutes_model(mm, store, state, meta, hr, ar, d, season):
     games = store.df("SELECT * FROM games WHERE season >= ?", (season - 1,))
     hist = extra.load(store, "starters")
     proj = extra.load(store, "proj_starters")
-    pj = proj[proj.game_id == meta["game_id"]]
-    tonight = set(pj.player_id) if len(pj) else None
-    status = ",".join(sorted(set(pj.status))) if len(pj) else "none"
-    if tonight is None:
-        notes.append(dict(game_id=meta["game_id"], gap="no projected lineup synced: minutes use recent starting rate"))
     pos = state.players["pos"]
-    rows = []
-    for tid, R in ((meta["home_team_id"], hr), (meta["away_team_id"], ar)):
-        for pid in R[R.avail > 0].player_id:
-            rows.append(dict(player_id=pid, team_id=tid, game_id=meta["game_id"], date=d, season=season,
-                             position=pos.get(pid, "F"), first_name="", last_name=""))
-    if not rows:
-        return notes
-    pr = predict_tonight(mm, stats, games, hist, pd.DataFrame(rows), tonight)
-    idx = state.players.index.intersection(pr.player_id)
-    pr = pr.drop_duplicates("player_id", keep="last").set_index("player_id").loc[idx]
-    state.players.loc[idx, "min_mu"] = pr.min_mu.values
-    state.players.loc[idx, "min_sd"] = pr.min_sd.values
-    state.players.loc[idx, "lineup_status"] = status
+    rows, starter_flags = [], {}
+    for tid, roster in ((meta["home_team_id"], hr), (meta["away_team_id"], ar)):
+        available = roster.loc[roster.avail > 0, "player_id"].tolist()
+        if not available:
+            continue
+        team_lineup = proj[(proj.game_id == meta["game_id"]) & (proj.team_id == tid)]
+        starters = set(team_lineup.player_id)
+        ruled_out = set(roster.loc[roster.avail == 0, "player_id"])
+        if len(starters) != 5 or starters & ruled_out:
+            starters = None
+            notes.append(dict(game_id=meta["game_id"], team_id=tid,
+                              gap="no usable starting five: minutes use recent starting rate"))
+        rows.extend(dict(player_id=pid, team_id=tid, game_id=meta["game_id"], date=d,
+                         season=season, position=pos.get(pid, "F"), first_name="", last_name="")
+                    for pid in available)
+        if starters is not None:
+            starter_flags.update({pid: int(pid in starters) for pid in available})
+        status = ",".join(sorted({str(value) for value in team_lineup.status if pd.notna(value)}))
+        state.players.loc[available, "lineup_status"] = status if starters else "none"
+    if rows:
+        pr = predict_tonight(mm, stats, games, hist, pd.DataFrame(rows),
+                             starter_flags=starter_flags).set_index("player_id")
+        state.players.loc[pr.index, ["min_mu", "min_sd"]] = pr[["min_mu", "min_sd"]]
     return notes
 
 

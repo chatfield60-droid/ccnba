@@ -4,6 +4,7 @@ import pandas as pd
 
 from .config import COUNT_STATS, ModelConfig
 from .features import ModelState
+from .rotation import apply_replacements
 
 VOLUME = {"fg2a", "fg3a", "fta", "ast", "oreb", "dreb", "tov"}
 
@@ -145,6 +146,7 @@ def _sim_side(state, roster, team, opp, is_home, pace, cfg, rng):
     avail = rng.random((n, p)) < av
     keep = _rotation_keep(mu, avail, state.team_minutes) if cfg.rotation_cut else np.ones((n, p))
     m = np.clip((mu_draw + sd * rng.standard_normal((n, p))) * keep, 0.5, 48) * avail * (keep > 0.05)
+    m, replacement_rates = apply_replacements(state.replacements.get(team), P.index, avail, m, state.team_minutes)
     m = _normalize_minutes(m, state.team_minutes, cfg.max_minutes)
     game_min = state.team_minutes / 5.0
     team_poss = pace * game_min / 48.0
@@ -165,6 +167,8 @@ def _sim_side(state, roster, team, opp, is_home, pace, cfg, rng):
         lam = P[f"r_{s}"].to_numpy() * on * dfac[s] * role
         if s in ("oreb", "dreb") and cfg.grab_and_go and not state.grab_go_roles:
             lam = lam * _grab_and_go(state, opp, P, cfg)[None, :]
+        if s in replacement_rates:
+            lam = lam * replacement_rates[s]
         if s in VOLUME:
             lam = lam * form
         if s in cfg.recon_stats and trate is not None:

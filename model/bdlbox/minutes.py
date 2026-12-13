@@ -224,7 +224,7 @@ def live_rows(stats, games, rosters, starters_tonight):
     return r
 
 
-def predict_tonight(model, stats, games, starters_hist, rosters, starters_tonight=None):
+def predict_tonight(model, stats, games, starters_hist, rosters, starters_tonight=None, *, starter_flags=None):
     """mu, sd per player for tonight's games. Features use only finished games."""
     live = live_rows(stats, games, rosters, starters_tonight).drop_duplicates(["game_id", "player_id"])
     # A refresh after tipoff can include partial box scores from today's games.
@@ -232,8 +232,10 @@ def predict_tonight(model, stats, games, starters_hist, rosters, starters_tonigh
     history = stats[stats.date.astype(str) < str(live.date.iloc[0])]
     allrows = pd.concat([history, live[stats.columns.intersection(live.columns)]], ignore_index=True)
     st = starters_hist
-    if starters_tonight is not None:
-        add = live[["game_id", "player_id"]].assign(starter=live.player_id.isin(starters_tonight).astype(int))
+    if starter_flags is None and starters_tonight is not None:
+        starter_flags = {pid: int(pid in starters_tonight) for pid in live.player_id}
+    if starter_flags:
+        add = live[["game_id", "player_id"]].assign(starter=live.player_id.map(starter_flags)).dropna(subset=["starter"])
         st = pd.concat([starters_hist[["game_id", "player_id", "starter"]], add], ignore_index=True)
     F = build_frame(allrows, games, st)
     key = set(zip(live.game_id, live.player_id))

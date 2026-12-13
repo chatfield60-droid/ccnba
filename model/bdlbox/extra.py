@@ -75,14 +75,31 @@ def sync_starters(client, store, game_ids, batch=25):
 
 def sync_projected(client, store, game_ids, batch=25):
     init(store)
-    rows = []
     ids = list(game_ids)
+    snapshots = {}
     for i in range(0, len(ids), batch):
-        for r in client.paginate("/nba/v1/projected_lineups", {"game_ids[]": ids[i:i + batch]}):
-            for slot in r.get("lineup") or []:
-                rows.append(dict(game_id=r["game_id"], team_id=r["team_id"], player_id=slot["player"]["id"],
-                                 pos=slot.get("position"), status=r.get("status"), updated_at=r.get("updated_at")))
-    return store._upsert("proj_starters", rows)
+        for row in client.paginate("/nba/v1/projected_lineups", {"game_ids[]": ids[i:i + batch]}):
+            key = row["game_id"], row["team_id"]
+            status = str(row.get("status") or "").lower()
+            updated = pd.to_datetime(row.get("updated_at") or "", errors="coerce", utc=True)
+            slots = {slot["player"]["id"]: slot.get("position") for slot in row.get("lineup") or []}
+            complete = len(slots) == 5 and None not in slots
+            priority = (complete and status == "confirmed", updated.value)
+            if key not in snapshots or priority > snapshots[key][0]:
+                snapshots[key] = priority, row, slots if complete else {}
+
+    # Fetch every page before touching SQLite. A failed request leaves the old snapshot intact.
+    inserts = [
+        (*key, pid, pos, row.get("status"), row.get("updated_at"))
+        for key, (_, row, slots) in snapshots.items() for pid, pos in slots.items()
+    ]
+    with store.con:
+        store.con.executemany("DELETE FROM proj_starters WHERE game_id=?", [(gid,) for gid in ids])
+        store.con.executemany(
+            "INSERT INTO proj_starters (game_id, team_id, player_id, pos, status, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)", inserts,
+        )
+    return len(inserts)
 
 
 def load(store, table):

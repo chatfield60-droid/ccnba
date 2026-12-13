@@ -76,6 +76,7 @@ class ModelState:
     grab_go_roles: dict = field(default_factory=dict)
     team_3pa_pg: dict = field(default_factory=dict)
     player_rpg: dict = field(default_factory=dict)
+    replacements: dict = field(default_factory=dict)
 
 
 def build_state(prep: Prepared, as_of, season: int, cfg: ModelConfig) -> ModelState:

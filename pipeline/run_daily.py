@@ -2,6 +2,7 @@ import datetime,os,subprocess,sys,json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from results_summary import write_summary
+pregame_refresh = os.environ.get('PREGAME_REFRESH') == 'true'
 ET=ZoneInfo('America/New_York');now=datetime.datetime.now(ET);today=now.date();date=today.isoformat();yesterday=(today-datetime.timedelta(days=1)).isoformat()
 print(f'Slate publication for {date} Eastern. Grading through {yesterday}.', flush=True)
 def run(*args,stdout=None):subprocess.run(args,check=True,stdout=stdout)
@@ -44,7 +45,8 @@ run('node','pipeline/blob.mjs','pull')
 if not Path('bdl_nba.sqlite').exists():raise SystemExit('Seed private Blob with bdlbox_data.zip before first run')
 os.environ.update(BDL_DB='bdl_nba.sqlite',BDL_TIER='GOAT')
 run(sys.executable,'-m','bdlbox','sync','--seasons',str(today.year),'--goat','--date',date)
-publish_recent_grades()
+if not pregame_refresh:
+    publish_recent_grades()
 try:
  import pickle,warnings
  from sklearn.exceptions import InconsistentVersionWarning
@@ -62,10 +64,11 @@ with open('lines.csv','w') as f:run(sys.executable,odds_scripts[odds_source],'--
 if sum(1 for _ in open('lines.csv'))<=1:
  print('No priced lines returned; keeping the last published slate')
  run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl')
- score_previous_longshot_trial()
+ if not pregame_refresh:
+  score_previous_longshot_trial()
  raise SystemExit(0)
 run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--role-grab-go','--calibration-trial')
-run('node','pipeline/blob.mjs','pull-slate',date)
+run('node','pipeline/blob.mjs','pull-board',date)
 run(sys.executable,'pipeline/publish.py','--date',date,'--game-db','bdl_nba.sqlite')
 run('node','pipeline/blob.mjs','push-public',*[str(x) for x in (Path('publish/slates')/date).glob('*.json')])
 
@@ -76,4 +79,5 @@ calibration_archive=archive(date)
 run('node','pipeline/blob.mjs','push-private','bdl_nba.sqlite','minutes_model.pkl',calibration_archive)
 print(f'Private +400 to +599 longshot trial archived for {date}')
 
-score_previous_longshot_trial()
+if not pregame_refresh:
+    score_previous_longshot_trial()

@@ -17,6 +17,8 @@ on:
       timezone: 'America/New_York'
     - cron: '27 8 * * *'
       timezone: 'America/New_York'
+    - cron: '7,22,37,52 10-23 * * *'
+      timezone: 'America/New_York'
 permissions:
   contents: read
 concurrency:
@@ -30,14 +32,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check pregame windows
+        id: pregame
+        if: github.event_name == 'schedule' && github.event.schedule == '7,22,37,52 10-23 * * *'
+        run: |
+          pip install requests
+          python pipeline/pregame_refresh.py
+        env:
+          PYTHONPATH: model
+          BDL_API_KEY: ${{ secrets.BDL_API_KEY }}
       - uses: actions/setup-node@v4
+        if: steps.pregame.outcome == 'skipped' || steps.pregame.outputs.due == 'true'
         with:
           node-version: '22'
       - run: pip install -r pipeline/requirements.txt
+        if: steps.pregame.outcome == 'skipped' || steps.pregame.outputs.due == 'true'
       - run: npm ci --prefix pipeline
+        if: steps.pregame.outcome == 'skipped' || steps.pregame.outputs.due == 'true'
       - run: python pipeline/run_daily.py
+        if: steps.pregame.outcome == 'skipped' || steps.pregame.outputs.due == 'true'
         env:
           PYTHONPATH: model
+          PREGAME_REFRESH: ${{ steps.pregame.outputs.due }}
           NBA_ODDS_SOURCE: ${{ vars.NBA_ODDS_SOURCE || 'BALLDONTLIE' }}
           BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
           BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
