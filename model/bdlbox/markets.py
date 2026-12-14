@@ -296,7 +296,7 @@ def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
     for _, L in lines.iterrows():
         base = L.to_dict()
         mkt = L.mkt
-        if mkt is None:
+        if pd.isna(mkt):
             rows.append(dict(base, tier=None, reason="no prediction: " + f"unknown market '{L.stat}'")); continue
         if mkt in ("total", "team_total", "spread", "moneyline"):
             rows.append(_price_team(L, base, team_sims, ctx, cfg, game_bad)); continue

@@ -87,6 +87,7 @@ def main():
              dict(game="T01 @ T02", stat="spread", line=-8.5, home_odds=-110, away_odds=-110),
              dict(game="T01 @ T02", stat="moneyline", home_odds=-180, away_odds=+150),
              dict(game="T04 @ T03", stat="game_total", line=170.5, over_odds=-110, under_odds=-110)]  # forces game check
+    rows.append(dict(player="P101 L101", stat="unsupported_market", line=1.5, over_odds=-110, under_odds=-110))
     lines = pd.DataFrame(rows)
     lp = os.path.join(tmp, "lines.csv"); lines.to_csv(lp, index=False)
     out = os.path.join(tmp, "out")
@@ -112,6 +113,7 @@ def main():
     assert D.reason.astype(str).str.contains("game check").any(), "game check never fired"
     # nothing dropped: every line is either predicted or listed with the reason it cannot be
     assert len(D) + len(Rv) == len(lines)
+    assert Rv.reason.astype(str).str.contains("unknown market.*unsupported_market").any()
     assert set(Rv.reason.str[:14]) <= {"no prediction:", "calibrated EV "}
     assert not D.reason.astype(str).str.contains("15% cap").any(), "over-cap line displayed"
     box = r["players"]
