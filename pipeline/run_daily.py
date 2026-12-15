@@ -56,7 +56,7 @@ try:
   from bdlbox.minutes import MINUTES_MODEL_REVISION
   if getattr(minutes_model,'training_revision',None)!=MINUTES_MODEL_REVISION:raise ValueError('Minutes model revision changed')
 except Exception:run(sys.executable,'-m','bdlbox','train-minutes')
-odds_source=os.environ.get('NBA_ODDS_SOURCE','BALLDONTLIE').upper()
+odds_source=os.environ.get('NBA_ODDS_SOURCE','BETSTAMP').upper()
 odds_scripts={'BALLDONTLIE':'pipeline/fetch_lines.py','BETSTAMP':'pipeline/fetch_betstamp_lines.py'}
 if odds_source not in odds_scripts:raise ValueError(f'Unsupported NBA odds source: {odds_source}')
 os.environ['NBA_ODDS_SOURCE']=odds_source

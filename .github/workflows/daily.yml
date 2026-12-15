@@ -47,7 +47,7 @@ jobs:
         env:
           PYTHONPATH: model
           PREGAME_REFRESH: ${{ steps.pregame.outputs.due }}
-          NBA_ODDS_SOURCE: ${{ vars.NBA_ODDS_SOURCE || 'BALLDONTLIE' }}
+          NBA_ODDS_SOURCE: BETSTAMP
           BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
           BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
           BDL_API_KEY: ${{ secrets.BDL_API_KEY }}
