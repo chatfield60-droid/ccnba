@@ -311,11 +311,13 @@ def price_slate(sims, team_sims, ctx, lines: pd.DataFrame, cfg: ModelConfig):
         if x[0] < 0:
             rows.append(dict(base, tier=None, reason="no prediction: " + "no first-quarter data: run sync --q1")); continue
         if mkt in YES_NO:
-            yes = L.get("yes_odds", L.get("over_odds"))
+            yes = L.get("yes_odds")
+            if pd.isna(yes):
+                yes = L.get("over_odds")
             if pd.isna(yes):
                 rows.append(dict(base, tier=None, reason="no prediction: " + "no price")); continue
             r = _one_sided(float(x.mean()), float(yes), cfg, mkt=mkt)
-            if pd.notna(L.get("under_odds")) and "yes_odds" not in L:
+            if pd.notna(L.get("under_odds")) and pd.isna(L.get("yes_odds")):
                 r = _two_sided(float(x.mean()), 1 - float(x.mean()), float(yes), float(L.under_odds), cfg)
                 r["pick"] = "YES" if r["pick"] == "OVER" else "NO"
                 r["direction"] = "YES" if r["direction"] == "OVER" else "NO"

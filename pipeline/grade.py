@@ -10,7 +10,8 @@ from spread_close import attach_spread_closes
 
 STATS = {
     "points": "pts", "rebounds": "reb", "assists": "ast", "threes": "fg3m",
-    "steals": "stl", "blocks": "blk", "points_rebounds": ("pts", "reb"),
+    "steals": "stl", "blocks": "blk", "steals_blocks": ("stl", "blk"),
+    "blocks_steals": ("stl", "blk"), "points_rebounds": ("pts", "reb"),
     "points_assists": ("pts", "ast"), "rebounds_assists": ("reb", "ast"),
     "points_rebounds_assists": ("pts", "reb", "ast"),
 }
@@ -32,14 +33,18 @@ def settle(row, game, box, box_available):
     if not (game["status"] or "").lower().startswith("final"):
         return None, "pending"
     stat, side, line = row["stat"], row["pick"], row.get("line") or 0
-    if row.get("player_id") and stat in STATS:
+    if row.get("player_id") and stat in (*STATS, "double_double", "triple_double"):
         if not box_available:
             return None, "pending"
         if box is None or not float(box["min"] or 0):
             return None, "void"
-        columns = STATS[stat]
-        columns = (columns,) if isinstance(columns, str) else columns
-        actual = sum(float(box[column] or 0) for column in columns)
+        if stat in ("double_double", "triple_double"):
+            categories = sum(float(box[column] or 0) >= 10 for column in ("pts", "reb", "ast", "stl", "blk"))
+            actual = float(categories >= (2 if stat == "double_double" else 3))
+        else:
+            columns = STATS[stat]
+            columns = (columns,) if isinstance(columns, str) else columns
+            actual = sum(float(box[column] or 0) for column in columns)
         return actual, settle_player(actual, line, side)
     if game["home_score"] is None or game["visitor_score"] is None:
         return None, "pending"

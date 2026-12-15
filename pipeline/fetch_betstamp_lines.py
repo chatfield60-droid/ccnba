@@ -8,7 +8,9 @@ import os
 import sqlite3
 import statistics
 import sys
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -21,7 +23,11 @@ PROPS = {'Points': 'points', 'Rebounds': 'rebounds', 'Assists': 'assists',
          '3 Point FG': 'threes', 'Pts+Rebs': 'points_rebounds',
          'Pts+Asts': 'points_assists', 'Rebs+Asts': 'rebounds_assists',
          'Pts+Rebs+Asts': 'points_rebounds_assists', 'Blocks': 'blocks',
-         'Steals': 'steals', 'Steals+Blocks': 'steals_blocks'}
+         'Steals': 'steals', 'Steals+Blocks': 'steals_blocks',
+         'Double+Double': 'double_double', 'Triple+Double': 'triple_double'}
+DEFAULT_BOOKS = {'100': 'FanDuel', '200': 'DraftKings', '300': 'Caesars',
+                 '400': 'BetMGM group', '500': 'BetRivers group',
+                 '365': 'bet365', '722': 'Fanatics'}
 TEAM_MARKETS = {'Moneyline': 'moneyline', 'Spread': 'spread', 'Total': 'game_total'}
 FIELDS = ['game_id','game','player_id','player','team','stat','line','over_odds',
           'under_odds','yes_odds','home_odds','away_odds','over_book','under_book',
@@ -33,8 +39,17 @@ def fetch(resource, **params):
     query = urllib.parse.urlencode({'league': 'NBA', **params})
     request = urllib.request.Request(f'https://api.pro.betstamp.com/api/{resource}?{query}',
                                      headers={'X-API-KEY': os.environ['BETSTAMP_API_KEY']})
-    with urllib.request.urlopen(request, timeout=45) as response:
-        return json.load(response)[resource]
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=45) as response:
+                return json.load(response)[resource]
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+        except (TimeoutError, urllib.error.URLError):
+            if attempt == 3:
+                raise
+        time.sleep(2 ** attempt)
 
 
 def name_key(name):
@@ -94,6 +109,9 @@ def normalize(date, games, players, fixtures, reference_players, markets, books)
             player = None
             if stat == 'spread' and side == 'Away':
                 line = -line
+        if stat in ('double_double', 'triple_double') and side in ('Yes', 'No'):
+            line = 0.5
+            side = 'Over' if side == 'Yes' else 'Under'
         if not stat or side not in ('Over', 'Under', 'Home', 'Away'):
             continue
         identity = (game['game_id'], player['player_id'] if player else None, stat, line)
@@ -125,6 +143,12 @@ def normalize(date, games, players, fixtures, reference_players, markets, books)
             if left == 'Home':
                 row.update(home_odds=left_price, away_odds=right_price)
             yield row
+        elif pid and stat in ('double_double', 'triple_double'):
+            yes = [(book, market) for (book, side), market in offers.items() if side == 'Over']
+            if yes:
+                book, best = max(yes, key=lambda offer: offer[1]['odds'])
+                yield dict(row, yes_odds=american(best['odds']), book=book,
+                           line_type='most_quoted', quote_count=len(yes))
         elif pid and line % 1 == .5:
             # For integer counting stats, Over 19.5 and 20+ settle identically.
             overs = [(book, m) for (book, side), m in offers.items() if side == 'Over']
@@ -138,7 +162,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--date', required=True)
     args = parser.parse_args()
-    books = json.loads(os.environ['BETSTAMP_BOOKS'])
+    books = json.loads(os.environ.get('BETSTAMP_BOOKS') or json.dumps(DEFAULT_BOOKS))
     if not books or len(set(books.values())) != len(books):
         parser.error('BETSTAMP_BOOKS must map provider IDs to distinct sportsbook names')
     with sqlite3.connect(os.environ.get('BDL_DB', 'bdl_nba.sqlite')) as db:
