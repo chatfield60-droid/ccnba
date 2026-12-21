@@ -87,14 +87,14 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
   {recap?.date?<section className="site-panel dashboard-recap" aria-labelledby="dashboard-recap-heading">
    <div className="panel-heading"><div><h2 id="dashboard-recap-heading">Latest NBA results</h2><time className="muted small" dateTime={recap.date}>{new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'UTC'}).format(new Date(`${recap.date}T00:00:00Z`))}</time></div><a className="quiet-link" href={`/results?date=${recap.date}&tier=suggested#graded-picks`}>Full results</a></div>
    <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.suggested}/><RecapTotals title="Leans" totals={recap.leans}/></div>
+   {recap.yearToDate?<section aria-labelledby="dashboard-ytd-heading">
+    <div className="panel-heading"><h3 id="dashboard-ytd-heading">{recap.yearToDate.year} year-to-date results</h3><a className="quiet-link" href="/results">Results history</a></div>
+    <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.yearToDate.suggested}/><RecapTotals title="Leans" totals={recap.yearToDate.leans}/></div>
+   </section>:null}
    {recap.picks.length?<details className="recap-picks"><summary>Suggested pick results for {recapDay} ({recap.picks.length})</summary><ul className="day-picks">{recap.picks.map(r=><li key={`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}`}>
     <div>{r.player?<strong>{r.player}</strong>:null}<span>{r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat)} · {price(r.odds)}</span></div>
     <div><strong className={r.result==='win'?'positive':r.result==='loss'?'negative':undefined}>{r.result.charAt(0).toUpperCase()+r.result.slice(1)}</strong>{r.actual!=null&&r.stat!=='spread'?<small>Actual {r.actual}</small>:null}</div>
    </li>)}</ul></details>:null}
-  </section>:null}
-  {recap?.yearToDate?<section className="site-panel dashboard-recap" aria-labelledby="dashboard-ytd-heading">
-   <div className="panel-heading"><h2 id="dashboard-ytd-heading">{recap.yearToDate.year} year-to-date results</h2><a className="quiet-link" href="/results">Results history</a></div>
-   <div className="recap-totals"><RecapTotals title="Suggested" totals={recap.yearToDate.suggested}/><RecapTotals title="Leans" totals={recap.yearToDate.leans}/></div>
   </section>:null}
   <section className="matchup-browser"><div className="sectionhead"><h2>Choose a matchup</h2><span className="muted small">{fixtures.length} games</span></div><FixturePicker fixtures={fixtures} selected={String(game?.game_id||'')}/></section>
   {game?<>
