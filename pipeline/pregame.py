@@ -1,4 +1,4 @@
-"""Recover the last published pregame forecast for each fixture."""
+"""Recover the first published pregame forecast for each fixture."""
 from collections import defaultdict
 import csv
 from datetime import datetime
@@ -46,7 +46,8 @@ def pregame_predictions(day, games):
             tip = tips.get(gid)
             if tip is not None and tip.tzinfo is not None and recorded_at < tip:
                 by_game[gid].append(dict(row, snapshot_id=snapshot_id, posted_at=recorded_at.isoformat()))
-        selected.update(by_game)
+        for gid, game_rows in by_game.items():
+            selected.setdefault(gid, game_rows)
     if tips:
         print(f"Pregame coverage {day}: {len(selected)}/{len(tips)} games")
     return [row for rows in selected.values() for row in rows]

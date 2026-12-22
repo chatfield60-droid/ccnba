@@ -72,6 +72,25 @@ def preserve_pregame_rows(current, prior_path, game_ids, open_games):
         row for row in current if row["game_id"] in open_games
     ]
 
+def lock_suggested(current, prior_path):
+    """Keep the original daily Suggested card and its posted prices."""
+    if not prior_path.exists():
+        return current
+    previous = json.loads(prior_path.read_text())
+    original = [row for row in previous if row.get('tier') == 'suggested']
+    def key(row):
+        return (row.get('game_id'), row.get('player_id'), row.get('stat'),
+                row.get('line'), row.get('pick'))
+    locked = {key(row) for row in original}
+    remaining = []
+    for row in current:
+        if key(row) in locked:
+            continue
+        if row.get('tier') == 'suggested':
+            row = {**row, 'tier': 'lean'}
+        remaining.append(row)
+    return original + remaining
+
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--date',required=True);ap.add_argument('--out',default='out');ap.add_argument('--publish',default='publish');ap.add_argument('--game-db');a=ap.parse_args()
@@ -113,6 +132,7 @@ def main():
         now = datetime.datetime.now(datetime.timezone.utc)
         open_games = open_pregame_games(a.game_db, a.date, now) & game_ids
         public = preserve_pregame_rows(public, dest/'predictions.json', game_ids, open_games)
+        public = lock_suggested(public, dest/'predictions.json')
         player_rows = preserve_pregame_rows(player_rows, dest/'players.json', game_ids, open_games)
         game_rows = preserve_pregame_rows(game_rows, dest/'games.json', game_ids, open_games)
     spreads = [(r["game_id"], r["line"]) for r in public if is_suggested_spread(r)]
