@@ -1,5 +1,5 @@
 """Keep source prices and internal forecast evidence in PRIVATE Blob only."""
-import datetime,hashlib,json,os
+import csv,datetime,hashlib,io,json,os
 from pathlib import Path
 
 def archive(date,out='out',lines='lines.csv'):
@@ -16,6 +16,18 @@ def archive(date,out='out',lines='lines.csv'):
              'lines_sha256':hashlib.sha256(prices.encode()).hexdigest(),
              'calibration_weights':cfg.calib_w,'market_calibration_weights':cfg.calib_w_market,
              'predictions_csv':forecasts,'lines_csv':prices}
+    # Keep attempts and minutes forecasts privately so later three-point audits
+    # can identify whether an error came from volume, accuracy, or playing time.
+    box_file = Path(out, f'box_{date}.csv')
+    if box_file.exists():
+        fields = ('game_id', 'player_id', 'min', 'fg3a', 'fg3m')
+        with box_file.open(newline='') as source:
+            box_rows = csv.DictReader(source)
+            stream = io.StringIO(newline='')
+            writer = csv.DictWriter(stream, fieldnames=fields, extrasaction='ignore')
+            writer.writeheader()
+            writer.writerows(box_rows)
+        payload['threes_components_csv'] = stream.getvalue()
     public_file = meta.with_name('predictions.json')
     if public_snapshot_id and public_file.exists():
         payload['public_predictions'] = json.loads(public_file.read_text())

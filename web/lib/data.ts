@@ -5,7 +5,7 @@ export type Player=Record<string,unknown>&{player_id:number;player?:string;team?
 export type Game=Record<string,unknown>&{game_id?:number;game?:string;home_team?:string;away_team?:string;home?:string;away?:string;home_pts?:number;away_pts?:number;total?:number;home_margin?:number;home_win_prob?:number};
 export type ScoreGame={game_id:number;date:string;starts_at?:string;status:'scheduled'|'live'|'final'|'postponed';status_text?:string;home:string;away:string;home_score:number|null;away_score:number|null};
 export type ScoreFeed={updated_at:string;games:ScoreGame[]};
-export type Graded={date:string;snapshot_id?:string;player?:string;game?:string;game_id?:number;stat:string;line:number;pick:string;odds:number;book?:string;ev:number;tier:string;actual:number|null;result:string;units:number;close_book?:string;close_line?:number;close_odds?:number;close_points?:number};
+export type Graded={date:string;snapshot_id?:string;player?:string;game?:string;game_id?:number;stat:string;line:number;pick:string;odds:number;book?:string;ev:number;tier:string;actual:number|null;result:string;units:number;close_book?:string;close_line?:number;close_odds?:number;close_points?:number;close_snapshot_at?:string;close_minutes_before_tip?:number;close_price_clv?:number};
 export type ResultsTotals={wins:number;losses:number;pushes:number;voids:number;pending:number;units:number;roi:number|null};
 export type ResultsRecap={date:string|null;suggested:ResultsTotals;leans:ResultsTotals;yearToDate?:{year:number;suggested:ResultsTotals;leans:ResultsTotals};picks:Pick<Graded,'player'|'game'|'game_id'|'stat'|'line'|'pick'|'odds'|'actual'|'result'>[]};
 async function read<T>(path:string,fallback:T):Promise<T>{

@@ -7,6 +7,7 @@ import sqlite3
 
 from pregame import pregame_predictions
 from spread_close import attach_spread_closes
+from prop_close import attach_prop_snapshot_clv
 
 STATS = {
     "points": "pts", "rebounds": "reb", "assists": "ast", "threes": "fg3m",
@@ -149,6 +150,8 @@ def main():
     with sqlite3.connect("bdl_nba.sqlite") as db:
         db.row_factory = sqlite3.Row
         history = grade_day(db, history, args.date, sync_missing_boxes=args.sync_missing_boxes)
+        games = {r['game_id']: r for r in db.execute('SELECT * FROM games WHERE date=?', (args.date,))}
+        attach_prop_snapshot_clv(history, args.date, games)
     attach_spread_closes(history, args.date)
     if history:
         dest.parent.mkdir(parents=True, exist_ok=True)
