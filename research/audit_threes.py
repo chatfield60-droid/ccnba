@@ -81,11 +81,12 @@ def main():
                 game, box = games[gid], boxes[(gid,pid)]
                 tip = datetime.fromisoformat(game['datetime'].replace('Z','+00:00'))
                 model, market = prob(row.get('p_model_nv')), prob(row.get('mkt_nv'))
+                over_odds, under_odds = float(row['over_odds']), float(row['under_odds'])
                 actual = float(box['fg3m']); minutes = float(box['min'] or 0)
                 attempts = float(box['fg3a'] or 0); mean = float(row['model_mean'])
                 quotes = float(row.get('quote_count') or 0)
             except (KeyError, ValueError, TypeError, AttributeError): continue
-            if not tip.tzinfo or when >= tip or game['date'] != data.get('date') or not str(game['status'] or '').lower().startswith('final') or minutes <= 0 or line % 1 != .5 or model is None or market is None: continue
+            if not tip.tzinfo or when >= tip or game['date'] != data.get('date') or not str(game['status'] or '').lower().startswith('final') or minutes <= 0 or line % 1 != .5 or model is None or market is None or not math.isfinite(over_odds) or not math.isfinite(under_odds) or abs(over_odds) < 100 or abs(under_odds) < 100: continue
             candidates.append(dict(date=game['date'],gid=gid,pid=pid,line=line,model=model,market=market,mean=mean,actual=actual,attempts=attempts,minutes=minutes,hit=int(actual>line),stamp=when,quotes=quotes))
     # Select earliest published snapshot per game, then one most-liquid market
     # closest to 50% per player. No result is used to select a line.
