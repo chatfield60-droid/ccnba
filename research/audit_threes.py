@@ -11,6 +11,8 @@ import glob
 import io
 import json
 import math
+import re
+import random
 from pathlib import Path
 import sqlite3
 
@@ -87,7 +89,9 @@ def main():
                 quotes = float(row.get('quote_count') or 0)
             except (KeyError, ValueError, TypeError, AttributeError): continue
             if not tip.tzinfo or when >= tip or game['date'] != data.get('date') or not str(game['status'] or '').lower().startswith('final') or minutes <= 0 or line % 1 != .5 or model is None or market is None or not math.isfinite(over_odds) or not math.isfinite(under_odds) or abs(over_odds) < 100 or abs(under_odds) < 100: continue
-            candidates.append(dict(date=game['date'],gid=gid,pid=pid,line=line,model=model,market=market,mean=mean,actual=actual,attempts=attempts,minutes=minutes,hit=int(actual>line),stamp=when,quotes=quotes))
+            minute_match = re.search(r'Minutes\s+(\d+(?:\.\d+)?)\s+projected', row.get('backup') or '')
+            projected_minutes = float(minute_match.group(1)) if minute_match else None
+            candidates.append(dict(date=game['date'],gid=gid,pid=pid,line=line,model=model,market=market,mean=mean,actual=actual,attempts=attempts,minutes=minutes,projected_minutes=projected_minutes,hit=int(actual>line),stamp=when,quotes=quotes))
     # Select earliest published snapshot per game, then one most-liquid market
     # closest to 50% per player. No result is used to select a line.
     first = {}
@@ -111,6 +115,10 @@ def main():
         if len(past) < 10: continue
         recent = past[-5:]
         base_rate = sum(b[2] for b in past)/sum(b[1] for b in past)
+        row['prior10_minutes'] = sum(b[1] for b in past[-10:]) / 10
+        row['prior20_rate'] = base_rate
+        row['prior5_rate'] = sum(b[2] for b in recent)/sum(b[1] for b in recent)
+        row['role'] = '30+ prior minutes' if row['prior10_minutes'] >= 30 else '20–<30 prior minutes' if row['prior10_minutes'] >= 20 else '<20 prior minutes'
         if base_rate > 0:
             row['attempt_ratio'] = (sum(b[2] for b in recent)/sum(b[1] for b in recent))/base_rate
     train = [x for x in rows if x['date'] <= '2026-12-15']; valid = [x for x in rows if x['date'] >= '2026-12-16']
@@ -136,6 +144,45 @@ def main():
     report['recent_attempt_proxy']={'method':'Prior five versus prior 20 games attempts per minute, with at least ten prior games; only games strictly before target date. Approximate raw probability shift uses a Poisson tail and is not a rerun of the simulator. No true forecasted attempts were archived.',
                                     'train_grid':grid,'chosen_strength':best,
                                     'validation_grid':{str(k):proxy_score(pv,k) for k in strengths}}
+    def component_score(xs, target, strength):
+        if not xs: return None
+        errors=[]
+        for r in xs:
+            if target=='minutes':
+                predicted=r['projected_minutes'] + strength*(r['prior10_minutes']-r['projected_minutes'])
+                actual=r['minutes']
+            else:
+                rate=r['prior20_rate'] + strength*(r['prior5_rate']-r['prior20_rate'])
+                predicted=r['projected_minutes']*rate
+                actual=r['attempts']
+            errors.append(predicted-actual)
+        return {'n':len(xs),'bias':round(sum(errors)/len(errors),3),'mae':round(sum(abs(e) for e in errors)/len(errors),3),'rmse':round((sum(e*e for e in errors)/len(errors))**.5,3)}
+    ct=[r for r in train if r['projected_minutes'] is not None and 'role' in r]
+    cv=[r for r in valid if r['projected_minutes'] is not None and 'role' in r]
+    components={}
+    for target in ('minutes','attempts_proxy'):
+        strengths=(0,.25,.5,.75,1)
+        training={str(k):component_score(ct,target,k) for k in strengths}
+        choice=min(strengths,key=lambda k:training[str(k)]['rmse']) if ct else None
+        roles={}
+        for role in ('30+ prior minutes','20–<30 prior minutes','<20 prior minutes'):
+            rr=[r for r in cv if r['role']==role]
+            roles[role]={'baseline':component_score(rr,target,0),'candidate':component_score(rr,target,choice) if choice is not None else None}
+        components[target]={'training_grid':training,'chosen_strength':choice,'validation_grid':{str(k):component_score(cv,target,k) for k in strengths},'validation_by_role':roles}
+    # Games, not individual prop rows, are the resampling unit. This captures
+    # shared game conditions, although repeated players across games remain correlated.
+    grouped={}
+    for r in cv: grouped.setdefault(r['gid'],[]).append(r)
+    if grouped:
+        rng=random.Random(42); keys=sorted(grouped); differences=[]
+        for _ in range(1000):
+            sampled=[r for _ in keys for r in grouped[rng.choice(keys)]]
+            base=component_score(sampled,'minutes',0)['rmse']
+            trial=component_score(sampled,'minutes',components['minutes']['chosen_strength'])['rmse']
+            differences.append(round(base-trial,3))
+        differences.sort()
+        components['minutes']['game_bootstrap_rmse_improvement']={'replicates':1000,'games':len(keys),'p025':differences[24],'p975':differences[974]}
+    report['role_components']={'method':'Role groups based only on prior 10 played games minutes, not verified lineup/starter labels. Projected minutes parsed from archived pregame breakdown, rounded to 0.1. Attempt forecasts were not archived: proxy is projected minutes times prior attempts per minute, not the live model attempt forecast. Missing projected minutes and players without 10 prior games excluded. Select adjustment globally on training RMSE and evaluate unchanged on later dates.', 'components':components}
     Path(args.out).write_text(json.dumps(report,indent=2)); print(json.dumps(report,indent=2))
 
 if __name__ == '__main__': main()
