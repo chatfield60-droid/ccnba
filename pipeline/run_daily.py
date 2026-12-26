@@ -22,6 +22,7 @@ def publish_recent_grades():
         run('node', 'pipeline/blob.mjs', 'pull-slate', day)
         run('node', 'pipeline/blob.mjs', 'pull-meta', day)
         run('node', 'pipeline/blob.mjs', 'pull-calibration', day)
+        run('node', 'pipeline/blob.mjs', 'pull-price-snapshots', day)
         run(sys.executable, 'pipeline/grade.py', '--date', day, '--sync-missing-boxes')
     if result_file.exists():
         summary_file = write_summary(result_file)

@@ -65,7 +65,7 @@ def team_code(code):
     return TEAM_ALIAS.get(code, code)
 
 
-def normalize(date, games, players, fixtures, reference_players, markets, books):
+def normalize(date, games, players, fixtures, reference_players, markets, books, tracked=None, captured=None):
     game_keys = defaultdict(list)
     for game in games:
         game_keys[(team_code(game['away']), team_code(game['home']))].append(game)
@@ -122,6 +122,18 @@ def normalize(date, games, players, fixtures, reference_players, markets, books)
     games_by_id = {g['game_id']: g for g in games}
     players_by_id = {p['player_id']: p for p in players}
     for (gid, pid, stat, line), offers in sorted(groups.items(), key=lambda item: str(item[0])):
+        if captured is not None and pid and tracked is not None:
+            for (book, side), market in offers.items():
+                selections = [(line, side.upper())]
+                if stat in ('double_double', 'triple_double'):
+                    selections.append((line, 'YES' if side == 'Over' else 'NO'))
+                elif side == 'Over' and line % 1 == .5:
+                    selections.append((math.ceil(line), 'YES'))
+                for threshold, pick in selections:
+                    if (int(gid), int(pid), stat, float(threshold), pick, book.casefold()) in tracked:
+                        captured.append(dict(game_id=gid, player_id=pid, stat=stat, line=threshold,
+                                             pick=pick, book=book, odds=american(market['odds']),
+                                             book_updated_at=market.get('updated_at')))
         left, right = ('Home', 'Away') if stat in ('spread', 'moneyline') else ('Over', 'Under')
         pairs = [(book, offers[(book, left)], offers[(book, right)])
                  for book in sorted({book for book, _ in offers})
@@ -161,6 +173,8 @@ def normalize(date, games, players, fixtures, reference_players, markets, books)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--date', required=True)
+    parser.add_argument('--tracked-board', help='Capture per-book quotes for published Suggested and Lean props')
+    parser.add_argument('--captured-quotes', help='Write tracked per-book quotes as JSON')
     args = parser.parse_args()
     books = json.loads(os.environ.get('BETSTAMP_BOOKS') or json.dumps(DEFAULT_BOOKS))
     if not books or len(set(books.values())) != len(books):
@@ -177,18 +191,32 @@ def main():
             FROM active_players p JOIN teams t ON t.team_id=p.team_id
         ''')]
 
+    tracked = None
+    captured = []
+    if args.tracked_board:
+        tracked = set()
+        for row in json.loads(open(args.tracked_board).read()):
+            if row.get('tier') not in ('suggested','lean') or not row.get('player_id') or not row.get('book'):
+                continue
+            try:
+                tracked.add((int(row['game_id']),int(row['player_id']),row['stat'],float(row['line']),row['pick'],row['book'].strip().casefold()))
+            except (KeyError,ValueError,TypeError,AttributeError):
+                continue
     if not games:
         rows = []
     else:
         rows = list(normalize(args.date, games, players, fetch('fixtures'), fetch('players'),
                               fetch('markets', book_ids=','.join(books),
                                     bet_types='player_prop,spread,total,moneyline',
-                                    periods='FT', is_live='false'), books))
+                                    periods='FT', is_live='false'), books, tracked, captured))
         if not any(row.get('player_id') for row in rows):
             raise ValueError('No Betstamp player markets matched the NBA slate')
     writer = csv.DictWriter(sys.stdout, fieldnames=FIELDS)
     writer.writeheader()
     writer.writerows(rows)
+    if args.captured_quotes:
+        with open(args.captured_quotes,'w') as output:
+            json.dump(captured,output,allow_nan=False)
     print(f'Betstamp matched {len(rows)} lines', file=sys.stderr)
 
 

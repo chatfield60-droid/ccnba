@@ -24,6 +24,17 @@ else if(action==='pull-calibration'){
     cursor=page.cursor;
   }while(cursor);
 }
+else if(action==='pull-price-snapshots'){
+  const [date]=args;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('Expected a snapshot date');
+  let cursor;
+  do{
+    const page=await list({prefix:`private/out/price-snapshots/${date}_`,token:priv,cursor});
+    for(const {pathname} of page.blobs)await download(pathname,pathname.replace(/^private\//,''),priv,'private');
+    if(!page.hasMore)break;
+    cursor=page.cursor;
+  }while(cursor);
+}
 else if(action==='push-private'){for(const file of args)await put(`private/${file}`,await readFile(file),{access:'private',allowOverwrite:true,addRandomSuffix:false,token:priv});}
 else if(action==='push-public'){for(const file of args)await put(file.replace(/^publish\//,''),await readFile(file),{access:'public',allowOverwrite:true,addRandomSuffix:false,token:pub,contentType:'application/json'});}
 else throw new Error('Unknown action');

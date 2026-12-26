@@ -39,5 +39,22 @@ class PropCloseTests(unittest.TestCase):
             attach_prop_snapshot_clv([pick], '2026-12-23', game, Path(d))
         self.assertNotIn('close_odds',pick)
 
+    def test_half_hour_snapshots_take_latest_before_tip_and_keep_original_price(self):
+        game={1:{'datetime':'2026-12-23T23:00:00+00:00'}}
+        pick={'date':'2026-12-23','game_id':1,'player_id':2,'stat':'threes','line':2.5,'pick':'OVER','book':'A','odds':110,'posted_at':'2026-12-23T15:00:00+00:00','result':'win'}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            def snap(name,time,odds,book='A'):
+                item={'game_id':1,'player_id':2,'stat':'threes','line':2.5,'pick':'OVER','book':book,'odds':odds}
+                (p/f'2026-12-23_{name}.json').write_text(json.dumps({'date':'2026-12-23','captured_at_utc':time,'quotes':[item]}))
+            snap('earlier','2026-12-23T22:00:00+00:00',-105)
+            snap('latest','2026-12-23T22:50:00+00:00',-110)
+            snap('wrongbook','2026-12-23T22:55:00+00:00',-150,'B')
+            snap('late','2026-12-23T23:01:00+00:00',-170)
+            attach_prop_snapshot_clv([pick],'2026-12-23',game,Path(d)/'no-model-archives',p)
+        self.assertEqual(pick['odds'],110);self.assertEqual(pick['close_odds'],-110)
+        self.assertEqual(pick['close_minutes_before_tip'],10)
+        self.assertEqual(pick['close_source'],'30-minute refresh')
+
 
 if __name__ == '__main__': unittest.main()
