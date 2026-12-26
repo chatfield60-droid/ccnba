@@ -1,6 +1,7 @@
 import {get} from '@vercel/blob';
 type MarketQuote={odds:number;fair:number;p_display:number;ev:number;book?:string};
 export type Prediction={player?:string;player_id?:number;team?:string;opponent?:string;game?:string;stat:string;line?:number;pick:string;odds:number;book?:string;model_mean?:number;fair?:number;p_display?:number;ev:number;tier:string;reason?:string;backup?:string;direction?:string;p_hit?:number;game_id?:number;line_type?:string;market_sides?:Partial<Record<string,MarketQuote>>};
+export type LiveQuotes={date:string;snapshot_id:string;checked_at:string;quotes:Record<string,{odds:number;book:string;ev:number}>};
 export type Player=Record<string,unknown>&{player_id:number;player?:string;team?:string;min?:number;p_active?:number};
 export type Game=Record<string,unknown>&{game_id?:number;game?:string;home_team?:string;away_team?:string;home?:string;away?:string;home_pts?:number;away_pts?:number;total?:number;home_margin?:number;home_win_prob?:number};
 export type ScoreGame={game_id:number;date:string;starts_at?:string;status:'scheduled'|'live'|'final'|'postponed';status_text?:string;home:string;away:string;home_score:number|null;away_score:number|null};
@@ -16,16 +17,17 @@ async function read<T>(path:string,fallback:T):Promise<T>{
 export async function slateByDate(requestedDate?:string){
  const latest=requestedDate?null:await read<{date:string}>('slates/latest.json',{date:''});
  const d=requestedDate??latest?.date??'';
- if(!d)return{date:d,predictions:[] as Prediction[],players:[] as Player[],games:[] as Game[],meta:{}};
- const [predictions,players,games,meta]=await Promise.all([
+ if(!d)return{date:d,predictions:[] as Prediction[],players:[] as Player[],games:[] as Game[],meta:{},liveQuotes:null as LiveQuotes|null};
+ const [predictions,players,games,meta,liveQuotes]=await Promise.all([
   read<Prediction[]>(`slates/${d}/predictions.json`,[]),
   read<Player[]>(`slates/${d}/players.json`,[]),
   read<Game[]>(`slates/${d}/games.json`,[]),
   read<Record<string,unknown>>(`slates/${d}/meta.json`,{}),
+  read<LiveQuotes|null>(`slates/${d}/live-quotes.json`,null),
  ]);
  const gameIds=new Set(games.map(g=>String(g.game_id)));
  const playerGames=new Set(players.map(p=>`${p.game_id}|${p.player_id}`));
- return{date:d,predictions:predictions.filter(p=>gameIds.has(String(p.game_id))&&(!p.player_id||playerGames.has(`${p.game_id}|${p.player_id}`))),players,games,meta};
+ return{date:d,predictions:predictions.filter(p=>gameIds.has(String(p.game_id))&&(!p.player_id||playerGames.has(`${p.game_id}|${p.player_id}`))),players,games,meta,liveQuotes};
 }
 export async function slate(){return slateByDate()}
 export async function latestResults(){return read<ResultsRecap|null>('results/latest-summary.json',null)}

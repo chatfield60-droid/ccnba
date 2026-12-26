@@ -1,6 +1,7 @@
 import BoardTable from '../../components/BoardTable';
 import {statLabel} from '../../lib/labels';
 import {gameProjections, history, safe, scoreFeed, slate} from '../../lib/data';
+import {currentPrices,priceNotice} from '../../lib/live-prices';
 import type {Game, Graded, Player, ScoreGame} from '../../lib/data';
 
 export const revalidate = 60;
@@ -38,12 +39,12 @@ export default async function Games({searchParams}:{searchParams:Promise<Record<
   const projections = new Map<number,Game>([...board.games,...prior.flat()].filter(g=>g.game_id!=null).map(g=>[Number(g.game_id),g]));
   const teamMarkets = new Map<number,Graded[]>();
   for(const r of results.filter(r=>['game_total','team_total','spread','moneyline'].includes(r.stat)&&r.game_id!=null))teamMarkets.set(Number(r.game_id),[...(teamMarkets.get(Number(r.game_id))||[]),r]);
-  const rows = safe(board.predictions).filter(x=>['game_total','team_total','spread','moneyline'].includes(x.stat));
+  const rows = safe(currentPrices(board.predictions,board.liveQuotes,board.date,board.meta.snapshot_id)).filter(x=>['game_total','team_total','spread','moneyline'].includes(x.stat));
   return <>
     <section className="hero"><div className="eyebrow">NBA MATCHUPS / {today}</div><h1>Scores & schedule</h1><p className="herocopy">Projections before tip. Live scores and final results after.</p>{feed.updated_at?<p className="small muted">Scores updated {new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'}).format(new Date(feed.updated_at))} ET</p>:null}</section>
     <section className="section"><h2>Today&apos;s games</h2>{todaysGames.length?<div className="matchup-grid">{todaysGames.map(g=><GameCard key={g.game_id} game={g} projection={projections.get(g.game_id)} players={board.players}/>)}</div>:<div className="empty">No games on today&apos;s slate.</div>}</section>
     {upcoming.length?<section className="section"><h2>Up next</h2><div className="matchup-grid">{upcoming.map(g=><GameCard key={g.game_id} game={g}/>)}</div></section>:null}
     <section className="section"><h2>Recent finals</h2>{finals.length?<div className="matchup-grid">{finals.map(g=><GameCard key={g.game_id} game={g} projection={projections.get(g.game_id)} graded={teamMarkets.get(g.game_id)}/>)}</div>:<div className="empty">Final scores will appear after games finish.</div>}</section>
-    <section className="section"><h2>Team markets</h2><p className="muted small">Qualifying spreads appear as Suggested plays.</p>{rows.length?<BoardTable rows={rows} params={params} basePath="/games"/>:<div className="empty">No team lines.</div>}</section>
+    <section className="section"><h2>Team markets</h2><p className="muted small">{priceNotice(board.liveQuotes,board.date,board.meta.snapshot_id)}</p><p className="muted small">Qualifying spreads appear as Suggested plays.</p>{rows.length?<BoardTable rows={rows} params={params} basePath="/games"/>:<div className="empty">No team lines.</div>}</section>
   </>;
 }

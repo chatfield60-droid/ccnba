@@ -70,6 +70,7 @@ if sum(1 for _ in open('lines.csv'))<=1:
 run(sys.executable,'-m','bdlbox','project','--date',date,'--lines','lines.csv','--out','out','--role-grab-go','--calibration-trial')
 run('node','pipeline/blob.mjs','pull-board',date)
 run(sys.executable,'pipeline/publish.py','--date',date,'--game-db','bdl_nba.sqlite')
+run(sys.executable,'pipeline/live_quotes.py','--date',date)
 run('node','pipeline/blob.mjs','push-public',*[str(x) for x in (Path('publish/slates')/date).glob('*.json')])
 
 Path('publish/slates/latest.json').write_text(json.dumps({'date':date}))

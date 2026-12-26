@@ -4,6 +4,7 @@ import {latestResults,safe,scoreFeed,slate} from '../lib/data';
 import {chosenFixture,easternDate,fixtureList,gameMarkets,number,oddsOpen,pct,price,teamName,tip} from '../lib/matchup';
 import {nearSuggestionFloor,openSuggestedProps} from '../lib/picks';
 import {selectionLabel,spreadLabel} from '../lib/labels';
+import {currentPrices,priceNotice} from '../lib/live-prices';
 import type {Prediction,ResultsTotals} from '../lib/data';
 
 export const revalidate=30;
@@ -56,7 +57,7 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
  const [params,board,feed,recap]=await Promise.all([searchParams,slate(),scoreFeed(),latestResults()]);
  const recapDate=recap?.date?new Date(`${recap.date}T00:00:00Z`):null;
  const recapDay=recapDate?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(recapDate):'';
- const rows=safe(board.predictions),fixtures=fixtureList(board.games,feed);
+ const rows=safe(currentPrices(board.predictions,board.liveQuotes,board.date,board.meta.snapshot_id)),fixtures=fixtureList(board.games,feed);
  const selected=chosenFixture(fixtures,param(params.fixture),new Set(rows.map(r=>Number(r.game_id))));
  const current=board.date===easternDate(),statusById=new Map(feed.games.map(g=>[Number(g.game_id),g]));
  const props=current?rows.filter(r=>r.player_id&&oddsOpen(statusById.get(Number(r.game_id)))&&r.stat!=='game_total'&&r.stat!=='team_total'&&r.stat!=='spread'&&r.stat!=='moneyline'):[];
@@ -68,7 +69,7 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
  const players=board.players.filter(p=>Number(p.game_id)===Number(game?.game_id)&&Number(p.min)>0).sort((a,b)=>Number(b.pts)-Number(a.pts)).slice(0,6);
  const home=String(game?.home||score?.home||'Home'),away=String(game?.away||score?.away||'Away');
  return <>
-  <section className="page-heading"><div><span className="eyebrow">NBA / {board.date}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p></div><a className="primary-link" href="/props">Explore player props</a></section>
+  <section className="page-heading"><div><span className="eyebrow">NBA / {board.date}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p><p>{priceNotice(board.liveQuotes,board.date,board.meta.snapshot_id)}</p></div><a className="primary-link" href="/props">Explore player props</a></section>
   <section className="site-panel edge-panel" aria-labelledby="dashboard-suggested-heading">
    <div className="panel-heading"><h2 id="dashboard-suggested-heading">Today's Suggested picks</h2><a className="quiet-link" href="/props">Player props</a></div>
    {suggestedProps.length+spreads.length>0?<div className="watchlist">
