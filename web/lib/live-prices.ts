@@ -23,5 +23,5 @@ export function currentPrices(rows:Prediction[],feed:LiveQuotes|null,date:string
 export function priceNotice(feed:LiveQuotes|null,date:string,snapshot:unknown){
  if(!usable(feed,date,snapshot))return 'Current odds are unavailable or stale. Prices shown are from the last posted model board; verify with the sportsbook.';
  const when=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(feed!.checked_at));
- return `Odds last checked ${when}. EV uses the posted model probability. Suggested labels identify the original card; results use its original prices.`;
+ return `Odds last checked ${when}. EV uses the posted model probability. Suggested labels identify the original card; results use its original prices. Unavailable or over-limit quotes are hidden.`;
 }
