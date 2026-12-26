@@ -5,7 +5,7 @@ export function quoteKey(r:Prediction,side=r.pick){return [number(r.game_id),num
 export function usable(feed:LiveQuotes|null,date:string,snapshot:unknown,now=Date.now()){
  if(!feed||feed.date!==date||!snapshot||feed.snapshot_id!==snapshot)return false;
  const age=now-Date.parse(feed.checked_at);
- return Number.isFinite(age)&&age>=0&&age<=30*60*1000;
+ return Number.isFinite(age)&&age>=0&&age<=45*60*1000;
 }
 export function currentPrices(rows:Prediction[],feed:LiveQuotes|null,date:string,snapshot:unknown,now=Date.now()):Prediction[]{
  if(!usable(feed,date,snapshot,now))return rows;
