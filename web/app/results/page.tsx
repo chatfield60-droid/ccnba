@@ -43,13 +43,13 @@ export default async function Results({searchParams}:{searchParams:Promise<Recor
  const dates=settled.map(r=>r.date).sort();
  const byDate=new Map<string,Graded[]>();
  for(const r of settled)byDate.set(r.date,[...(byDate.get(r.date)||[]),r]);
- let cumulative=0;
+ let cumulative=0,cumulativeRisk=0;
  const calendar:string[]=[];
  if(dates.length){for(let day=new Date(`${dates[0]}T00:00:00Z`);day.toISOString().slice(0,10)<=dates.at(-1)!;day.setUTCDate(day.getUTCDate()+1))calendar.push(day.toISOString().slice(0,10));}
  const days:ResultDay[]=calendar.map(date=>{
   const picks=byDate.get(date)||[];
-  const m=metrics(picks);cumulative+=m.units;
-  return{date,units:m.units,cumulative,record:m.record,roi:m.roi,picks:picks.map((r,i)=>({id:`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}-${i}`,player:r.player||r.game||'Game',selection:r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat),odds:`${r.odds>0?'+':''}${r.odds}`,actual:r.actual,result:r.result,units:Number(r.units)}))};
+  const m=metrics(picks);cumulative+=m.units;cumulativeRisk+=m.risk;
+  return{date,units:m.units,cumulative,cumulativeRoi:cumulativeRisk?cumulative/cumulativeRisk*100:null,record:m.record,roi:m.roi,picks:picks.map((r,i)=>({id:`${r.game_id}-${r.player}-${r.stat}-${r.line}-${r.pick}-${i}`,player:r.player||r.game||'Game',selection:r.stat==='spread'?spreadLabel(r.pick,r.line,r.game):selectionLabel(r.pick,r.line,r.stat),odds:`${r.odds>0?'+':''}${r.odds}`,actual:r.actual,result:r.result,units:Number(r.units)}))};
  });
  const requestedDate=param(params.date),date=/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)?requestedDate:'';
  const tier=['suggested','lean','pass'].includes(param(params.tier))?param(params.tier):'';
