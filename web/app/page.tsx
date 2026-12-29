@@ -69,7 +69,7 @@ export default async function Matchups({searchParams}:{searchParams:Promise<Reco
  const players=board.players.filter(p=>Number(p.game_id)===Number(game?.game_id)&&Number(p.min)>0).sort((a,b)=>Number(b.pts)-Number(a.pts)).slice(0,6);
  const home=String(game?.home||score?.home||'Home'),away=String(game?.away||score?.away||'Away');
  return <>
-  <section className="page-heading"><div><span className="eyebrow">NBA / {board.date}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p><p>{priceNotice(board.liveQuotes,board.date,board.meta.snapshot_id)}</p></div><a className="primary-link" href="/props">Explore player props</a></section>
+  <section className="page-heading"><div><span className="eyebrow">NBA / {easternDate()}</span><h1>Matchups</h1><p>Projected scores and prices for every matchup.</p><p>{current?priceNotice(board.liveQuotes,board.date,board.meta.snapshot_id):'Today’s schedule is available. Model projections and prices are awaiting publication.'}</p></div><a className="primary-link" href="/props">Explore player props</a></section>
   <section className="site-panel edge-panel" aria-labelledby="dashboard-suggested-heading">
    <div className="panel-heading"><h2 id="dashboard-suggested-heading">Today's Suggested picks</h2><a className="quiet-link" href="/props">Player props</a></div>
    {suggestedProps.length+spreads.length>0?<div className="watchlist">

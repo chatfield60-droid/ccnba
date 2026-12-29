@@ -9,7 +9,12 @@ export function easternDate(value=new Date()){const parts=new Intl.DateTimeForma
 export function oddsOpen(score?:ScoreGame){return !score||score.status==='scheduled'&&(!score.starts_at||Date.parse(score.starts_at)>Date.now());}
 export function tip(value?:string){if(!value||!Number.isFinite(Date.parse(value)))return 'Time TBD';return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value));}
 export function fixtureList(games:Game[],feed:ScoreFeed):{game:Game;score?:ScoreGame}[]{
- return games.filter(g=>g.game_id!=null).map(game=>({game,score:feed.games.find(s=>Number(s.game_id)===Number(game.game_id))}));
+ const today=easternDate();
+ const current=games.filter(g=>g.game_id!=null&&String(g.date||'')===today);
+ const ids=new Set(current.map(g=>Number(g.game_id)));
+ const unprojected=feed.games.filter(s=>s.date===today&&!ids.has(Number(s.game_id)))
+  .map(s=>({game_id:s.game_id,date:s.date,home:s.home,away:s.away} as Game));
+ return [...current,...unprojected].map(game=>({game,score:feed.games.find(s=>Number(s.game_id)===Number(game.game_id))}));
 }
 export function chosenFixture(fixtures:ReturnType<typeof fixtureList>,id?:string,pricedIds?:Set<number>){
  return fixtures.find(x=>String(x.game.game_id)===id)
