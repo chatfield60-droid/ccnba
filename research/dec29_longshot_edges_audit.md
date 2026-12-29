@@ -47,6 +47,15 @@ other Suggested checks were not reconstructed. The record is too small to
 establish profitability or rule out useful submarkets. No rule or probability
 change is promoted on this evidence.
 
+The descriptive stat splits suggest where to investigate next. For +400 to
++599 threes, 193 player-games averaged 14.8% predicted vs 19.2% observed;
+for rebounds, 351 averaged 14.7% vs 14.0%; for double-doubles, 124 averaged
+15.2% vs 17.7%. For +600 and longer triple-doubles, 462 averaged 1.43% vs
+1.08%. Quotes are averaged within each player-game and stat, so these are
+weighted quote outcomes, not a count of independent bets. These splits are
+exploratory and do not establish a profitable market or support changing the
+individual-stat probabilities on their own.
+
 The archive excludes rows already withheld at or above 15% raw EV, so the
 probability scores are conditional on the available exported population.
 The database supplied 160 games with an archived pre-tip forecast; void and

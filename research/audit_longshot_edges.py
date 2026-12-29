@@ -151,6 +151,19 @@ def main():
                      brier=value.pop('brier')/n if n else None)
     train = [r for r in rows if r['date'] < args.test_start and 400 <= r['odds'] < 600]
     test = [r for r in rows if r['date'] >= args.test_start and 400 <= r['odds'] < 600]
+    stat_groups = defaultdict(list)
+    for r in rows:
+        if r['date'] < args.test_start:
+            continue
+        band = '400-599' if r['odds'] < 600 else '600+'
+        stat_groups[r['stat'], band, r['date'], r['game_id'], r['player_id']].append(r)
+    stat_values = defaultdict(list)
+    for (stat, band, _, _, _), quotes in stat_groups.items():
+        stat_values[stat, band].append((sum(r['p_display'] for r in quotes)/len(quotes),
+                                        sum(r['result']=='win' for r in quotes)/len(quotes)))
+    stat_calibration = {f'{stat} {band}': dict(player_games=len(values),
+        predicted=sum(p for p, _ in values)/len(values), observed=sum(y for _, y in values)/len(values))
+        for (stat, band), values in sorted(stat_values.items())}
     if args.selection_json:
         Path(args.selection_json).write_text(json.dumps(decisions))
     print(json.dumps(dict(dates=sorted({r['date'] for r in rows}), pretip_games=games,
@@ -158,7 +171,8 @@ def main():
         test_player_games=len(by_player.keys() & {k for k in by_player if k[0]>=args.test_start}),
         all_longshot_prices=len(rows), reasons=Counter(r['reason'] for r in test).most_common(8),
         price_bands=Counter('400-599' if r['odds']<600 else '600+' for r in rows),
-        metrics=metric, counterfactual={k:describe(v) for k,v in decisions.items()},
+        metrics=metric, stat_calibration=stat_calibration,
+        counterfactual={k:describe(v) for k,v in decisions.items()},
         counterfactual_by_stat={k:describe(v) for k,v in bystat.items()}),indent=2))
 
 
