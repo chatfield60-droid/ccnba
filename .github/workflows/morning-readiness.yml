@@ -1,0 +1,52 @@
+name: NBA morning readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'pipeline/morning_readiness.mjs'
+      - '.github/workflows/morning-readiness.yml'
+  schedule:
+    # Start before 9 a.m. and keep retrying if a run is delayed; local-time gate handles DST.
+    - cron: '8,23,38,53 11-15 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: daily-slate
+  cancel-in-progress: false
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix pipeline
+      - id: check
+        run: node pipeline/morning_readiness.mjs
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          MORNING_GUARD_FORCE: ${{ github.event_name != 'schedule' }}
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.needs_run == 'true'
+        with:
+          python-version: '3.12'
+      - run: pip install -r pipeline/requirements.txt
+        if: steps.check.outputs.needs_run == 'true'
+      - run: python pipeline/run_daily.py
+        if: steps.check.outputs.needs_run == 'true'
+        env:
+          PYTHONPATH: model
+          NBA_ODDS_SOURCE: BETSTAMP
+          BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
+          BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
+          BDL_API_KEY: ${{ secrets.BDL_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          PRIVATE_READ_WRITE_TOKEN: ${{ secrets.PRIVATE_READ_WRITE_TOKEN }}
+      - name: Verify published artifacts
+        if: steps.check.outputs.needs_run == 'true'
+        run: node pipeline/morning_readiness.mjs --verify
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          MORNING_GUARD_FORCE: 'true'
