@@ -10,6 +10,7 @@ import {chosenFixture,easternDate,fixtureList,oddsOpen,pct,price} from '../../li
 import {selectionLabel} from '../../lib/labels';
 import {findPositiveEvLadders} from '../../lib/ladders';
 import {currentPrices,priceNotice} from '../../lib/live-prices';
+import {longshotEdges} from '../../lib/longshots';
 export const revalidate=30;
 export const metadata:Metadata={title:'Player props | CC Analytics NBA'};
 const param=(v:string|string[]|undefined)=>Array.isArray(v)?v[0]||'':v||'';
@@ -27,8 +28,7 @@ export default async function Props({searchParams}:{searchParams:Promise<Record<
  const suggested=current?openSuggestedProps(predictions,statusById):[];
  const edges=rows.filter(r=>['suggested','lean'].includes(r.tier)&&r.ev>0).sort((a,b)=>(a.tier==='suggested'?0:1)-(b.tier==='suggested'?0:1)||b.ev-a.ev).slice(0,24);
  const longOdds=suggested.filter(r=>r.odds>=100).sort((a,b)=>b.odds-a.odds).slice(0,6);
- const seen=new Set<string>();
- const longshots=(current?predictions:[]).filter(r=>r.player_id&&r.odds>=400&&oddsOpen(statusById.get(Number(r.game_id)))).sort((a,b)=>b.odds-a.odds).filter(r=>{const key=`${r.game_id}-${r.player_id}`;if(seen.has(key))return false;seen.add(key);return true}).slice(0,8);
+ const longshots=longshotEdges(current?predictions:[],r=>oddsOpen(statusById.get(Number(r.game_id))));
  const ladders=findPositiveEvLadders(rows);
  return <>
  <section className="page-heading"><div><span className="eyebrow">NBA / {easternDate()}</span><h1>Player props</h1><p>Available prices, fair odds, and model edges.</p><p>{current?priceNotice(board.liveQuotes,board.date,board.meta.snapshot_id):'Today’s schedule is available. Model projections and prices are awaiting publication.'}</p></div><div className="page-stats"><span><b>{suggested.length}</b> Suggested</span><span><b>{fixtures.length}</b> Matchups</span></div></section>
@@ -41,6 +41,6 @@ export default async function Props({searchParams}:{searchParams:Promise<Record<
  {view==='board'?<PlayerGroups rows={rows} params={params} fixture={fixture}/>:view==='ladders'?<LadderGroups ladders={ladders} fixture={fixture} selected={param(params.player)}/>:edges.length?<div className="edge-list props-edges">{edges.map((r,i)=><PickCard key={`${r.player_id}-${r.stat}-${r.line}-${i}`} row={r}/>)}</div>:<div className="empty">No positive EV player lines for this matchup.</div>}
  </section>
  <details className="market-drawer"><summary><span><strong>Plus-money Suggested plays</strong><small>Qualifying picks at +100 or longer</small></span><b>{longOdds.length}</b></summary>{longOdds.length?<div className="edge-list props-edges">{longOdds.map((r,i)=><PickCard key={`${r.player_id}-${r.stat}-${i}`} row={r}/>)}</div>:<div className="empty">No open plus-money Suggested plays.</div>}</details>
- <details className="market-drawer"><summary><span><strong>Longshot markets</strong><small>Available prices at +400 or longer. Unranked.</small></span><b>{longshots.length}</b></summary>{longshots.length?<div className="edge-list props-edges">{longshots.map((r,i)=><article className="edge-card" key={`${r.player_id}-${i}`}><span className="eyebrow">Available market</span><h3>{r.player}</h3><p>{r.game}</p><strong className="pick-selection">{selectionLabel(r.pick,r.line,r.stat)}</strong><div className="edge-footer"><b>{price(r.odds)}</b><span>{r.book}</span><a href={`/props?fixture=${r.game_id}`}>Open matchup</a></div></article>)}</div>:<div className="empty">No open +400 or longer markets.</div>}</details>
+ <details className="market-drawer"><summary><span><strong>Longshot edges</strong><small>Open player props at +400 or longer, ranked by model EV.</small></span><b>{longshots.length}</b></summary>{longshots.length?<div className="edge-list props-edges">{longshots.map((r,i)=><PickCard key={`${r.game_id}-${r.player_id}-${r.stat}-${r.line}-${i}`} row={r}/>)}</div>:<div className="empty">No open +400 or longer player props currently qualify as a positive-EV Suggested play or Lean.</div>}</details>
  </>;
 }

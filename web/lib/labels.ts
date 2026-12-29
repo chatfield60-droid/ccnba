@@ -19,6 +19,10 @@ export function statLabel(stat:string){
 
 export function selectionLabel(pick:string,line:number|undefined,stat:string){
  const market=statLabel(stat);
+ if(stat==='double_double'||stat==='triple_double'){
+  if(pick==='YES')return `${market}: Yes`;
+  if(pick==='NO')return `${market}: No`;
+ }
  if(pick==='YES')return `${line}+ ${market}`;
  if(pick==='NO')return `No ${line}+ ${market}`;
  return `${pick} ${line} ${market}`;
