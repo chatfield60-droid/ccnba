@@ -143,9 +143,13 @@ def normalize(date, games, players, fixtures, reference_players, markets, books,
         if pid:
             row.update(players_by_id[pid])
         if pairs:
-            best_left = max(pairs, key=lambda pair: pair[1]['odds'])
-            best_right = max(pairs, key=lambda pair: pair[2]['odds'])
-            left_price, right_price = american(best_left[1]['odds']), american(best_right[2]['odds'])
+            # The consensus needs both sides at the same book. The best
+            # executable quote does not: another book may offer only one side.
+            best_left = max(((book, market) for (book, side), market in offers.items() if side == left),
+                            key=lambda offer: offer[1]['odds'])
+            best_right = max(((book, market) for (book, side), market in offers.items() if side == right),
+                             key=lambda offer: offer[1]['odds'])
+            left_price, right_price = american(best_left[1]['odds']), american(best_right[1]['odds'])
             row.update(over_odds=left_price, under_odds=right_price,
                        over_book=best_left[0], under_book=best_right[0], quote_count=len(pairs),
                        p_book_over=statistics.median(
