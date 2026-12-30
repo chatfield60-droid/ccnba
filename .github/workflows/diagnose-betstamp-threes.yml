@@ -1,0 +1,22 @@
+name: Diagnose Betstamp three-point coverage
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'research/diagnose_betstamp_threes.py'
+      - '.github/workflows/diagnose-betstamp-threes.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python research/diagnose_betstamp_threes.py
+        env:
+          BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
+          BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
