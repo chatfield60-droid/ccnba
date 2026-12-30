@@ -1,0 +1,30 @@
+name: Diagnose Betstamp double-double coverage
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'research/diagnose_betstamp_doubles.py'
+      - '.github/workflows/diagnose-betstamp-doubles.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix pipeline
+      - run: node pipeline/blob.mjs pull
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          PRIVATE_READ_WRITE_TOKEN: ${{ secrets.PRIVATE_READ_WRITE_TOKEN }}
+      - run: python research/diagnose_betstamp_doubles.py
+        env:
+          BETSTAMP_API_KEY: ${{ secrets.BETSTAMP_API_KEY }}
+          BETSTAMP_BOOKS: ${{ vars.BETSTAMP_BOOKS }}
