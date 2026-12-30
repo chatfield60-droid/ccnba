@@ -122,6 +122,15 @@ def betting(rows, probabilities):
             'roi':round(units/len(eligible),4) if eligible else None}
 
 
+def offered_population(rows):
+    if not rows: return {'n':0}
+    wins=sum(r['result']=='win' for r in rows)
+    units=sum(r['units'] for r in rows)
+    return {'n':len(rows),'wins':wins,'losses':len(rows)-wins,'units':round(units,2),
+            'roi':round(units/len(rows),4),
+            'mean_break_even':round(sum(100/(100+r['odds']) for r in rows)/len(rows),5)}
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--archives',required=True);ap.add_argument('--database',required=True)
@@ -160,6 +169,7 @@ def main():
             'validation_dates':dict(sorted(Counter(r['date'] for r in valid).items()),),
             'train_roles':dict(Counter(r['role'] for r in train)),
             'validation_roles':dict(Counter(r['role'] for r in valid)),
+            'validation_all_offers_descriptive':offered_population(valid),
             'pooled_offset':pooled,'role_offsets':role_offsets,
             'attempt_proxy_train':{str(k):metrics(train,[proxy(r,k) for r in train]) for k in grid},
             'selected_attempt_strength':chosen,
