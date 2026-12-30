@@ -130,10 +130,15 @@ def main():
         for label in labels:
             subset=[r for r in valid if r[group]==label]
             indices=[i for i,r in enumerate(valid) if r[group]==label]
+            candidate_metrics={}
+            for name,ps in candidates.items():
+                current=[ps[i] for i in indices]
+                candidate_metrics[name]={**metrics(subset,current),
+                    'log_loss_improvement_ci':game_bootstrap(subset,
+                        [r['p_display'] for r in subset],current)}
             groups[group][label]={**metrics(subset,[r['p_display'] for r in subset]),
                                   'offered_population':population(subset),
-                                  'candidate_metrics':{name:metrics(subset,[ps[i] for i in indices])
-                                                       for name,ps in candidates.items()}}
+                                  'candidate_metrics':candidate_metrics}
     categories=Counter('+'.join(r['actual_categories']) for r in valid if len(r['actual_categories'])>=2)
     out={'method':'Earliest pre-tip forecast per game; best archived YES price >=+400 per player-game, selected without outcomes. Final boxes and at least ten prior appearances with complete categories required. Fit before test-start, evaluate on later dates. Missing over-cap and zero-probability rows bias this exported population. Candidate fits and dates are retrospective.',
          'coverage':coverage,'all_archived_games':games,'all_eligible_offers':len(selected),
