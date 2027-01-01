@@ -46,7 +46,8 @@ run('node','pipeline/blob.mjs','pull')
 if not Path('bdl_nba.sqlite').exists():raise SystemExit('Seed private Blob with bdlbox_data.zip before first run')
 os.environ.update(BDL_DB='bdl_nba.sqlite',BDL_TIER='GOAT')
 # NBA seasons are identified by their starting year, including after New Year.
-run(sys.executable,'-m','bdlbox','sync','--seasons',str(today.year-1),str(today.year),'--goat','--date',date)
+season_start_year = today.year - (today.month < 10)
+run(sys.executable,'-m','bdlbox','sync','--seasons',str(season_start_year),'--goat','--date',date)
 if not pregame_refresh:
     publish_recent_grades()
 try:
